@@ -20,7 +20,7 @@ export default function Docente() {
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    api.cursos().then(setCursos).catch(() => setError("No se pudo conectar con Tiza."));
+    api.cursos().then(setCursos).catch(() => setError("No se pudo conectar con Apuntá."));
   }, []);
 
   async function crear(e: React.FormEvent) {

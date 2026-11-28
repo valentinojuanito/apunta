@@ -8,8 +8,8 @@ Si ya preparaste Aparecé (`aparece/docs/prueba-real.md`), es lo mismo con otra 
 
 ```
 cd %USERPROFILE%\Documents
-git clone https://github.com/ValentinoDiaz0509/tiza.git
-cd tiza\api
+git clone https://github.com/valentinojuanito/apunta.git
+cd apunta\api
 python -m venv .venv
 .venv\Scripts\activate
 pip install -r requirements.txt
@@ -53,7 +53,7 @@ uvicorn app.main:app --port 8001
 En otra terminal:
 
 ```
-cd %USERPROFILE%\Documents\tiza\web
+cd %USERPROFILE%\Documents\apunta\web
 npm install
 npm run dev
 ```

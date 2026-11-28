@@ -3,7 +3,7 @@
 # La clave de Claude y el PIN del docente se cargan en el panel cuando los pide (sync: false). Nunca acá.
 services:
   - type: web
-    name: tiza-api
+    name: apunta-api
     runtime: python
     rootDir: api
     region: virginia
@@ -36,7 +36,7 @@ services:
         value: DEMO26
 
   - type: web
-    name: tiza-web
+    name: apunta-web
     runtime: static
     rootDir: web
     buildCommand: npm ci && npm run build

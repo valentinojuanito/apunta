@@ -50,7 +50,7 @@ def leer(token: str) -> dict | None:
 
 def huella_pin(pin: str) -> str:
     """Si el docente cambia el PIN, las sesiones viejas dejan de servir."""
-    return hashlib.sha256(f"tiza:{pin}".encode()).hexdigest()[:12]
+    return hashlib.sha256(f"apunta:{pin}".encode()).hexdigest()[:12]
 
 
 def hash_pin(pin: str) -> str:

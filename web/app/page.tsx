@@ -30,7 +30,7 @@ function Inicio() {
     api
       .salud()
       .then((s) => setModo(s.modo))
-      .catch(() => setError({ donde: "api", texto: "No se pudo conectar con Tiza. Probá de nuevo en un minuto." }));
+      .catch(() => setError({ donde: "api", texto: "No se pudo conectar con Apuntá. Probá de nuevo en un minuto." }));
   }, []);
 
   async function entrarAlumno(e: React.FormEvent) {
@@ -69,7 +69,7 @@ function Inicio() {
       <section className="rounded-2xl bg-pizarra px-5 py-6 text-white sm:px-8 sm:py-10">
         <h1 className="text-2xl font-extrabold tracking-tight sm:text-3xl">Cada materia, con su recorrido y su tutor.</h1>
         <p className="mt-3 max-w-2xl text-sm text-green-50/80 sm:text-base">
-          El docente carga el programa y Tiza arma lecciones y ejercicios. El docente revisa y aprueba todo. Los
+          El docente carga el programa y Apuntá arma lecciones y ejercicios. El docente revisa y aprueba todo. Los
           estudiantes avanzan a su ritmo y consultan a un tutor con IA que responde solo con el material aprobado.
         </p>
         {modo === "demo" && (

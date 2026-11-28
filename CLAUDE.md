@@ -1,6 +1,6 @@
-# Tiza
+# Apuntá
 
-Producto de Diagonal Labs, el venture studio de Valentino. Tiza es capacitación en IA para empresas y recorridos de aprendizaje con IA para instituciones privadas (universidad, secundaria y, con la IA del lado del docente, primaria). Un mismo motor para los tres clientes. Pilotos: verano en UADE (Ciencia de datos, desde el 25 de enero de 2027), una empresa de 10 o más personas en febrero y secundaria desde marzo.
+Producto de Oblicua Labs, el venture studio de Valentino. Apuntá es capacitación en IA para empresas y recorridos de aprendizaje con IA para instituciones privadas (universidad, secundaria y, con la IA del lado del docente, primaria). Un mismo motor para los tres clientes. Pilotos: verano en UADE (Ciencia de datos, desde el 25 de enero de 2027), una empresa de 10 o más personas en febrero y secundaria desde marzo.
 
 ## Stack
 

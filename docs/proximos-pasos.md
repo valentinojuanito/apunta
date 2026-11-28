@@ -1,4 +1,4 @@
-# Próximos pasos de Tiza
+# Próximos pasos de Apuntá
 
 En orden. Cada uno es una tarea para pedirle a Claude Code.
 

@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { sesiones } from "@/lib/api";
 
-// Quién está usando Tiza en este dispositivo, y cómo salir.
+// Quién está usando Apuntá en este dispositivo, y cómo salir.
 export function Sesion() {
   const router = useRouter();
   const ruta = usePathname();

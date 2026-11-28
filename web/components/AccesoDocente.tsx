@@ -43,7 +43,7 @@ export function AccesoDocente({ children }: { children: React.ReactNode }) {
   if (estado === "ok") return <>{children}</>;
   if (estado === "cargando") return <p className="text-stone-500">Cargando…</p>;
   if (estado === "sin_api")
-    return <p className="rounded-lg bg-red-50 p-4 text-red-700">No se pudo conectar con Tiza. Probá de nuevo en un minuto.</p>;
+    return <p className="rounded-lg bg-red-50 p-4 text-red-700">No se pudo conectar con Apuntá. Probá de nuevo en un minuto.</p>;
   return (
     <form onSubmit={entrar} className="mx-auto mt-12 max-w-sm space-y-4 rounded-xl border border-stone-200 bg-white p-6 shadow-sm">
       <h1 className="text-xl font-bold">Panel docente</h1>

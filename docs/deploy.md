@@ -1,4 +1,4 @@
-# Publicar Tiza
+# Publicar Apuntá
 
 La meta: un link que el profesor abre desde el celular o la compu y prueba en 2 minutos, sin instalar nada.
 
@@ -17,8 +17,8 @@ La meta: un link que el profesor abre desde el celular o la compu y prueba en 2 
 Las claves, el PIN y la conexión a la base se pegan en los paneles de Neon y Render. Nunca en un chat ni en el código.
 
 1. **Neon.** *New Project*, región *AWS US East 1 (N. Virginia)*. Copiá la *connection string*: es la `DATABASE_URL`. Usá un proyecto distinto del de Aparecé: los datos de cada producto quedan separados.
-2. **Render.** *New > Blueprint* y elegí el repositorio `tiza`. Render arma `tiza-api` y `tiza-web` y te pide los valores marcados (tabla de abajo). `SECRET_KEY` la genera Render solo.
-3. **Probá la API.** `https://tiza-api.onrender.com/api/salud` tiene que decir `"modo": "real"` y `"pide_pin": true`.
+2. **Render.** *New > Blueprint* y elegí el repositorio `apunta`. Render arma `apunta-api` y `apunta-web` y te pide los valores marcados (tabla de abajo). `SECRET_KEY` la genera Render solo.
+3. **Probá la API.** `https://apunta-api.onrender.com/api/salud` tiene que decir `"modo": "real"` y `"pide_pin": true`.
 4. **Ajustá las direcciones** si Render les puso otro nombre: `CORS_ORIGINS` en la API y `NEXT_PUBLIC_API_URL` en la web. La web se tiene que volver a publicar (*Manual Deploy*) cuando cambia esa variable.
 5. **Probá los dos accesos.** En la web: como estudiante con el código `DEMO26`, y como docente con tu PIN.
 
@@ -26,7 +26,7 @@ Después de esto, cada push a `main` publica solo.
 
 ## Variables de entorno
 
-**API (`tiza-api`)**
+**API (`apunta-api`)**
 
 | Variable | Qué es | Ejemplo |
 | --- | --- | --- |
@@ -34,17 +34,17 @@ Después de esto, cada push a `main` publica solo.
 | `ANTHROPIC_API_KEY` | Clave de Claude: arma recorridos, responde en el tutor y corrige respuestas abiertas. | `sk-ant-…` |
 | `DOCENTE_PIN` | PIN o clave del panel docente. Largo: lo vas a compartir con el profesor. Sin esto, el panel docente queda abierto. | una frase de 3 o 4 palabras que inventes |
 | `SECRET_KEY` | Firma las sesiones. Render la genera solo. Si la cambiás, todos tienen que volver a entrar. | (al azar) |
-| `CORS_ORIGINS` | Dirección de la web, sin barra al final. | `https://tiza-web.onrender.com` |
+| `CORS_ORIGINS` | Dirección de la web, sin barra al final. | `https://apunta-web.onrender.com` |
 | `MODELO_GENERACION`, `MODELO_TUTOR` | Modelos de Claude para armar recorridos y para el tutor. | `claude-sonnet-5-5`, `claude-haiku-5-5` |
 | `CODIGO_DEMO` | Código del curso de ejemplo de Ciencia de datos. | `DEMO26` |
 | `INSTITUCION_DEMO` | Institución que figura en el curso de ejemplo. | `Universidad (demo)` |
 | `PYTHON_VERSION` | Versión de Python en Render. | `3.13.5` |
 
-**Web (`tiza-web`)**
+**Web (`apunta-web`)**
 
 | Variable | Qué es | Ejemplo |
 | --- | --- | --- |
-| `NEXT_PUBLIC_API_URL` | Dirección de la API. Se graba al compilar. | `https://tiza-api.onrender.com` |
+| `NEXT_PUBLIC_API_URL` | Dirección de la API. Se graba al compilar. | `https://apunta-api.onrender.com` |
 | `NEXT_PUBLIC_CODIGO_DEMO` | Muestra en la portada "Para probar, usá el código DEMO26". Vaciala cuando arranque el piloto real. | `DEMO26` |
 
 ## Antes del piloto (25 de enero)

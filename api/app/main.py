@@ -1,4 +1,4 @@
-"""API de Tiza: recorridos de aprendizaje con IA, aprobados por el docente.
+"""API de Apuntá: recorridos de aprendizaje con IA, aprobados por el docente.
 
 Acceso separado: las rutas del docente piden su PIN (DOCENTE_PIN) y las de cada estudiante, el token que
 recibe al entrar con el código del curso. Un estudiante solo ve lecciones aprobadas de su propio curso.
@@ -45,7 +45,7 @@ async def ciclo(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Tiza API", version="0.2.0", lifespan=ciclo)
+app = FastAPI(title="Apuntá API", version="0.2.0", lifespan=ciclo)
 app.add_middleware(CORSMiddleware, allow_origins=config().cors_origins, allow_methods=["*"], allow_headers=["*"])
 
 docente = [Depends(solo_docente)]

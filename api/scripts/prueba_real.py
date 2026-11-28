@@ -1,4 +1,4 @@
-"""Prueba real de Tiza con la clave de api/.env: arma un recorrido con Claude y le hace 3 preguntas al tutor.
+"""Prueba real de Apuntá con la clave de api/.env: arma un recorrido con Claude y le hace 3 preguntas al tutor.
 
 Muestra el costo máximo antes de consultar y pide confirmación.
 
@@ -96,7 +96,7 @@ async def correr(nombre: str, programa: str, pdf: bytes | None) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Prueba real de Tiza con costo controlado")
+    parser = argparse.ArgumentParser(description="Prueba real de Apuntá con costo controlado")
     parser.add_argument("programa", nargs="?", help="programa de la materia en PDF o .txt (opcional)")
     parser.add_argument("--nombre", default="Ciencia de datos", help="nombre de la materia")
     parser.add_argument("--si", action="store_true", help="no pedir confirmación")
@@ -104,7 +104,7 @@ def main() -> None:
 
     cfg = config()
     if not cfg.ia_disponible:
-        salir("Falta ANTHROPIC_API_KEY en api/.env. Sin la clave, Tiza funciona en modo demo y no gasta nada.")
+        salir("Falta ANTHROPIC_API_KEY en api/.env. Sin la clave, Apuntá funciona en modo demo y no gasta nada.")
     programa, pdf = leer_programa(args.programa)
     total = COSTO_RECORRIDO + COSTO_PREGUNTA * len(PREGUNTAS)
     print(f"\nMateria: {args.nombre}. Programa: {len(programa)} caracteres{' (PDF)' if pdf else ''}.")

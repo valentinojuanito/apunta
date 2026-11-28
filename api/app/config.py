@@ -38,7 +38,7 @@ class Config:
 
 def config() -> Config:
     return Config(
-        database_url=os.getenv("DATABASE_URL", "sqlite:///./tiza.db"),
+        database_url=os.getenv("DATABASE_URL", "sqlite:///./apunta.db"),
         anthropic_api_key=os.getenv("ANTHROPIC_API_KEY") or None,
         modelo_generacion=os.getenv("MODELO_GENERACION", "claude-sonnet-5-5"),
         modelo_tutor=os.getenv("MODELO_TUTOR", "claude-haiku-5-5"),

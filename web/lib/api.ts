@@ -1,4 +1,4 @@
-// Cliente de la API de Tiza. La URL se configura con NEXT_PUBLIC_API_URL.
+// Cliente de la API de Apuntá. La URL se configura con NEXT_PUBLIC_API_URL.
 export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8001";
 // Código del curso de ejemplo, para mostrarlo en la portada de la demo. Vacío en el piloto real.
 export const CODIGO_DEMO = process.env.NEXT_PUBLIC_CODIGO_DEMO ?? "";
@@ -85,8 +85,8 @@ export type Salud = { ok: boolean; modo: "demo" | "real"; pide_pin: boolean };
 
 export type SesionAlumno = { token: string; alias: string; curso: string; curso_id: string };
 
-const CLAVE_DOCENTE = "tiza_docente";
-const CLAVE_ALUMNO = "tiza_alumno";
+const CLAVE_DOCENTE = "apunta_docente";
+const CLAVE_ALUMNO = "apunta_alumno";
 
 function leer(clave: string): string | null {
   try {

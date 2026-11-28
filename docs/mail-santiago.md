@@ -12,10 +12,10 @@ Para mandar la semana del 14 de diciembre, antes del receso. Antes de mandarlo:
 
 Hola Santiago, ¿cómo estás?
 
-Armé Tiza, una plataforma para acompañar una materia con IA, y me gustaría probarla con vos en la cursada de Ciencia de datos que arranca el 25 de enero.
+Armé Apuntá, una plataforma para acompañar una materia con IA, y me gustaría probarla con vos en la cursada de Ciencia de datos que arranca el 25 de enero.
 
 Cómo funciona:
-- Subís el programa y Tiza arma un recorrido de lecciones y ejercicios. Nada les llega a los estudiantes sin que lo revises y lo apruebes.
+- Subís el programa y Apuntá arma un recorrido de lecciones y ejercicios. Nada les llega a los estudiantes sin que lo revises y lo apruebes.
 - Los estudiantes tienen un tutor con IA que responde solo con ese material, dice de qué lección sale y no les hace los trabajos prácticos.
 - En un tablero ves cómo avanza cada uno y qué preguntan, para saber qué reforzar en clase.
 
@@ -41,7 +41,7 @@ Valentino
 
 Hola Santiago, ¿cómo estás?
 
-Armé Tiza: subís el programa de la materia, la IA arma lecciones y ejercicios que vos aprobás, y los estudiantes tienen un tutor que responde solo con ese material y no les hace los TP.
+Armé Apuntá: subís el programa de la materia, la IA arma lecciones y ejercicios que vos aprobás, y los estudiantes tienen un tutor que responde solo con ese material y no les hace los TP.
 
 Me gustaría probarlo con vos en la cursada del 25 de enero. La primera semana les mando a los estudiantes un video corto para arrancar y desde el 1/2 voy a las clases en persona.
 

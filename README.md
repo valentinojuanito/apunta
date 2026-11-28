@@ -1,10 +1,10 @@
-# Tiza: el aula con IA
+# Apuntá: el aula con IA
 
-Tiza arma el recorrido de una materia a partir de su programa y le suma un tutor con IA que responde **solo con el material que aprobó el docente**. Esta demo trae cargado un curso de ejemplo, **Ciencia de datos**, con 5 módulos, 10 lecciones, ejercicios y 5 estudiantes ficticios.
+Apuntá arma el recorrido de una materia a partir de su programa y le suma un tutor con IA que responde **solo con el material que aprobó el docente**. Esta demo trae cargado un curso de ejemplo, **Ciencia de datos**, con 5 módulos, 10 lecciones, ejercicios y 5 estudiantes ficticios.
 
 Qué se puede mostrar:
 
-- **Docente:** entra con su PIN, sube el programa en PDF (o pega el texto) y Tiza arma módulos, lecciones y ejercicios en borrador. El docente revisa, edita y aprueba. En el tablero ve el avance de cada estudiante, las lecciones más consultadas y las preguntas que quedaron fuera del material.
+- **Docente:** entra con su PIN, sube el programa en PDF (o pega el texto) y Apuntá arma módulos, lecciones y ejercicios en borrador. El docente revisa, edita y aprueba. En el tablero ve el avance de cada estudiante, las lecciones más consultadas y las preguntas que quedaron fuera del material.
 - **Estudiante:** entra con el código del curso, un alias y un PIN propio; avanza lección por lección, resuelve ejercicios con corrección al instante y consulta al tutor. Cada respuesta dice de qué lección sale.
 - **Tutor con límites:** si la pregunta no está en el material, no la responde. Si le piden que haga el trabajo práctico, no lo hace y ofrece ayuda para entender.
 
@@ -33,7 +33,7 @@ npm install
 npm run dev
 ```
 
-Abrí http://localhost:3001. Como estudiante, entrá con el código `DEMO26`. El panel docente pide PIN solo si la API tiene `DOCENTE_PIN`. Para volver al curso de ejemplo limpio, borrá `api/tiza.db` y reiniciá la API.
+Abrí http://localhost:3001. Como estudiante, entrá con el código `DEMO26`. El panel docente pide PIN solo si la API tiene `DOCENTE_PIN`. Para volver al curso de ejemplo limpio, borrá `api/apunta.db` y reiniciá la API.
 
 **Tests:** `cd api && pytest`. **Web:** `npm run build` revisa tipos y lint y genera el sitio estático en `web/out`.
 
