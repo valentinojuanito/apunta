@@ -4,9 +4,12 @@ Apuntá arma el recorrido de una materia a partir de su programa y le suma un tu
 
 Qué se puede mostrar:
 
-- **Docente:** entra con su PIN, sube el programa en PDF (o pega el texto) y Apuntá arma módulos, lecciones y ejercicios en borrador. El docente revisa, edita y aprueba. En el tablero ve el avance de cada estudiante, las lecciones más consultadas y las preguntas que quedaron fuera del material.
+- **Docente:** entra con su PIN, sube el programa en PDF (o pega el texto) y Apuntá arma módulos, lecciones y ejercicios en borrador (con Claude Sonnet). El docente revisa, edita y aprueba.
+- **Material por unidad:** el docente sube PDF, PowerPoint (.pptx), Word (.docx) o .txt, o pega texto. El tutor lo usa para responder y, con un botón, Apuntá arma actividades de práctica de la unidad, en borrador.
+- **Desbloqueo progresivo:** cada lección se abre cuando el estudiante aprueba la anterior (ejercicios con 60 o más) y cada actividad cuando aprueba la anterior. El docente lo prende o lo apaga en la configuración del curso.
 - **Estudiante:** entra con el código del curso, un alias y un PIN propio; avanza lección por lección, resuelve ejercicios con corrección al instante y consulta al tutor. Cada respuesta dice de qué lección sale.
-- **Tutor con límites:** si la pregunta no está en el material, no la responde. Si le piden que haga el trabajo práctico, no lo hace y ofrece ayuda para entender.
+- **Tutor socrático, con límites:** primero da una pista y repregunta; si el estudiante se traba o pide la explicación, explica claro y cita la lección. Solo usa el material aprobado y no hace trabajos prácticos. Corre con Claude Haiku y caché de prompt: el material del curso se paga a una décima parte en cada pregunta. Tope configurable por curso de preguntas por día (30 de entrada), con un aviso amable.
+- **Tablero docente:** avance de cada estudiante, lecciones más consultadas, preguntas fuera del material y un botón que resume con IA las 3 dudas más frecuentes de la semana, para preparar la clase.
 
 Sin clave de Claude funciona en **modo demo**: el tutor muestra el fragmento más relevante del material y la corrección de respuestas abiertas es por palabras clave. Con la clave, responde y corrige con IA, y arma recorridos completos desde cualquier programa.
 
@@ -50,8 +53,7 @@ Abrí http://localhost:3001. Como estudiante, entrá con el código `DEMO26`. El
 
 - De cada estudiante se guarda solo un alias: sin nombre completo, foto ni email.
 - El estudiante ve en el chat que habla con una IA y que su docente puede ver las preguntas.
-- El piloto de verano en UADE es con adultos. Para secundaria y primaria hay pasos extra antes de cualquier piloto: ver `docs/              prueba real, deploy, mail al profesor y próximos pasos
-render.yaml        publicación en Render (API y web)`.
+- El piloto de verano en UADE es con adultos. Para secundaria y primaria hay pasos extra antes de cualquier piloto: ver `docs/proximos-pasos.md`.
 
 ## Estructura
 
@@ -67,6 +69,7 @@ api/
     correccion.py   corrección de ejercicios
     texto.py        búsqueda BM25 sobre las lecciones
   scripts/prueba_real.py  prueba con Claude, con costo estimado y confirmación
+  scripts/cargar_curso.py carga una materia desde el programa y el material de cada unidad, en borrador
   tests/
 web/
   app/              inicio (entrada de estudiantes y docentes), docente (cursos, recorrido, tablero) y estudiante
@@ -74,4 +77,5 @@ web/
   lib/api.ts
 docs/              prueba real, deploy, mail al profesor y próximos pasos
 render.yaml        publicación en Render (API y web)
+brand/             logos de Oblicua Labs, Aparecé y Apuntá (SVG)
 ```

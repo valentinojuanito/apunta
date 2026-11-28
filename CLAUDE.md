@@ -17,7 +17,8 @@ Producto de Oblicua Labs, el venture studio de Valentino. Apuntá es capacitaci�
 ## Reglas del producto
 
 - **El docente aprueba todo.** Lo que genera la IA queda en borrador; los estudiantes solo ven lecciones aprobadas.
-- **El tutor responde solo con el material aprobado** y dice de qué lección sale. Si no está en el material, no inventa. No hace trabajos prácticos ni evaluaciones por el estudiante.
+- **El tutor responde solo con el material aprobado** (lecciones aprobadas y material que sube el docente) y dice de qué lección sale. Si no está en el material, no inventa. Es socrático: primero pista y repregunta; si el estudiante se traba, explica. No hace trabajos prácticos ni evaluaciones por el estudiante.
+- **Costos:** Sonnet para generar recorridos y actividades; Haiku con caché de prompt para el tutor; tope de preguntas por día por curso.
 - **Datos mínimos.** Estudiantes con alias; nada de nombre completo, foto ni email. Los datos de cada institución quedan separados.
 - **Menores.** No sumar ninguna función donde un menor hable directo con la IA sin antes cumplir las salvaguardas de Anthropic para organizaciones que atienden a menores (verificación de edad, moderación, monitoreo, aviso de que es una IA) y revisar el acuerdo con la institución con un abogado. En primaria, la IA trabaja solo para el docente.
 - **Se avisa que es una IA** en todo lugar donde un estudiante interactúa con ella.
