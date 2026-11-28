@@ -1,0 +1,33 @@
+# Tiza
+
+Producto de Diagonal Labs, el venture studio de Valentino. Tiza es capacitación en IA para empresas y recorridos de aprendizaje con IA para instituciones privadas (universidad, secundaria y, con la IA del lado del docente, primaria). Un mismo motor para los tres clientes. Pilotos: verano en UADE (Ciencia de datos, desde el 25 de enero de 2027), una empresa de 10 o más personas en febrero y secundaria desde marzo.
+
+## Stack
+
+- `api/`: FastAPI + SQLAlchemy 2 (SQLite en local; Postgres con `DATABASE_URL`). Python 3.11+.
+- `web/`: Next.js 15 (App Router) + React 19 + Tailwind 4 + react-markdown. TypeScript estricto.
+- IA: SDK oficial de Anthropic, con salidas estructuradas (`output_config.format` con JSON schema).
+
+## Comandos
+
+- API: `cd api && uvicorn app.main:app --reload --port 8001`
+- Tests: `cd api && pytest` (tienen que pasar antes de dar algo por terminado)
+- Web: `cd web && npm run dev`; antes de terminar, `npm run build`
+
+## Reglas del producto
+
+- **El docente aprueba todo.** Lo que genera la IA queda en borrador; los estudiantes solo ven lecciones aprobadas.
+- **El tutor responde solo con el material aprobado** y dice de qué lección sale. Si no está en el material, no inventa. No hace trabajos prácticos ni evaluaciones por el estudiante.
+- **Datos mínimos.** Estudiantes con alias; nada de nombre completo, foto ni email. Los datos de cada institución quedan separados.
+- **Menores.** No sumar ninguna función donde un menor hable directo con la IA sin antes cumplir las salvaguardas de Anthropic para organizaciones que atienden a menores (verificación de edad, moderación, monitoreo, aviso de que es una IA) y revisar el acuerdo con la institución con un abogado. En primaria, la IA trabaja solo para el docente.
+- **Se avisa que es una IA** en todo lugar donde un estudiante interactúa con ella.
+
+## Convenciones
+
+- Textos de la interfaz en castellano rioplatense, con voseo, claros y cortos.
+- Nombres de variables y funciones en castellano, como el código que ya existe.
+- Cambios chicos, con tests. Nada de secretos en el repositorio.
+
+## Qué sigue
+
+Ver `docs/proximos-pasos.md`.
