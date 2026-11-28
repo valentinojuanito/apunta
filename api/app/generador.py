@@ -219,3 +219,77 @@ def _demo(programa: str) -> list[dict]:
         modulos.append({"titulo": _mayuscula(titulo), "objetivo": f"Entender {titulo[:1].lower() + titulo[1:]}.",
                         "lecciones": lecciones})
     return modulos
+
+
+# ---------- Actividades de una unidad a partir del material que subió el docente ----------
+
+ESQUEMA_ACTIVIDADES = {
+    "type": "object",
+    "properties": {"actividades": {"type": "array", "items": EJERCICIO}},
+    "required": ["actividades"],
+    "additionalProperties": False,
+}
+
+# Hasta USD 0,10 por unidad con Claude Sonnet: material de hasta ~30.000 tokens y ~2.000 de salida.
+COSTO_ACTIVIDADES_USD = 0.10
+MAX_MATERIAL_ACTIVIDADES = 120_000
+
+
+async def generar_actividades(curso: str, unidad: str, textos: list[str], cfg: Config) -> tuple[list[dict], str]:
+    """Ejercicios de práctica para una unidad, de lo más simple a lo más complejo. Devuelve (actividades, origen)."""
+    material = "\n\n---\n\n".join(textos)[:MAX_MATERIAL_ACTIVIDADES]
+    if cfg.ia_disponible:
+        try:
+            return await _actividades_con_ia(curso, unidad, material, cfg), "ia"
+        except Exception:
+            pass
+    return _actividades_demo(unidad, material), "demo"
+
+
+async def _actividades_con_ia(curso: str, unidad: str, material: str, cfg: Config) -> list[dict]:
+    pedido = (
+        f"Materia «{curso}», unidad «{unidad}». Este es el material que subió el docente:\n\n"
+        f"<material>\n{material}\n</material>\n\n"
+        "Armá 5 actividades de práctica basadas SOLO en ese material, ordenadas de la más simple a la más compleja: "
+        "las 4 primeras de opción múltiple (4 opciones, «correcta» es el índice desde 0, «criterio» vacío) y la "
+        "última abierta («opciones» vacío, «correcta» = -1, «criterio» = qué tiene que tener una buena respuesta). "
+        "Enunciados cortos, en castellano rioplatense, que pidan aplicar lo aprendido y no solo recordar."
+    )
+    cliente = anthropic.AsyncAnthropic(api_key=cfg.anthropic_api_key)
+    r = await cliente.messages.create(
+        model=cfg.modelo_generacion,
+        max_tokens=4000,
+        messages=[{"role": "user", "content": pedido}],
+        extra_body={"output_config": {"format": {"type": "json_schema", "schema": ESQUEMA_ACTIVIDADES}}},
+    )
+    actividades = json.loads("".join(b.text for b in r.content if b.type == "text"))["actividades"]
+    for e in actividades:
+        if e["tipo"] == "abierta":
+            e["correcta"] = None
+    if not actividades:
+        raise ValueError("sin actividades")
+    return actividades[:8]
+
+
+def _actividades_demo(unidad: str, material: str) -> list[dict]:
+    """Sin IA: preguntas armadas con oraciones del material, para que el docente las edite."""
+    oraciones = [o.strip(" -•\n") for o in re.split(r"(?<=[.!?])\s+|\n", material)]
+    oraciones = [o for o in oraciones if 40 <= len(o) <= 220 and not o.lower().startswith(("diapositiva", "notas:"))]
+    actividades = []
+    for o in oraciones[:4]:
+        actividades.append({
+            "tipo": "opcion",
+            "enunciado": f"Según el material de la unidad, ¿esta afirmación es correcta?\n\n«{o}»",
+            "opciones": ["Sí, es lo que dice el material", "No, dice lo contrario", "El material no habla de eso",
+                         "Solo en algunos casos"],
+            "correcta": 0,
+            "criterio": "",
+        })
+    actividades.append({
+        "tipo": "abierta",
+        "enunciado": f"Explicá con tus palabras la idea principal de «{unidad}» y da un ejemplo propio.",
+        "opciones": [],
+        "correcta": None,
+        "criterio": f"Explica la idea central de {unidad} con sus palabras y da un ejemplo concreto.",
+    })
+    return actividades

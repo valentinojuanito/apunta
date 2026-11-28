@@ -5,6 +5,8 @@ recibe al entrar con el código del curso. Un estudiante solo ve lecciones aprob
 """
 
 from contextlib import asynccontextmanager
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -14,9 +16,10 @@ from sqlalchemy import func, select
 from . import db
 from .config import config
 from .correccion import corregir_abierta, corregir_opcion
-from .db import Alumno, Avance, Curso, Ejercicio, Entrega, Leccion, Pregunta, sesion
-from .generador import generar
-from .programa import ProgramaIlegible, limpiar, texto_de_pdf
+from .db import Alumno, Avance, Curso, Ejercicio, Entrega, Leccion, Material, Modulo, Pregunta, sesion
+from .generador import COSTO_ACTIVIDADES_USD, generar, generar_actividades
+from .programa import ProgramaIlegible, limpiar, texto_de_archivo, texto_de_pdf
+from .resumen import COSTO_RESUMEN_USD, dudas_de_la_semana
 from .seguridad import (
     DIAS_ALUMNO,
     DIAS_DOCENTE,
@@ -34,9 +37,12 @@ from .seguridad import (
     solo_docente,
 )
 from .semilla import crear_curso
-from .tutor import material, responder
+from .tutor import material, responder, texto_completo
 
 MAX_PDF = 10 * 1024 * 1024
+MAX_ARCHIVO = 25 * 1024 * 1024
+APROBADO = 60  # puntaje para aprobar un ejercicio y desbloquear el siguiente
+ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
 
 
 @asynccontextmanager
@@ -84,6 +90,11 @@ class PreguntaTutor(BaseModel):
     pregunta: str = Field(min_length=2, max_length=1000)
 
 
+class CambioCurso(BaseModel):
+    desbloqueo_progresivo: bool | None = None
+    limite_diario: int | None = Field(default=None, ge=1, le=500)
+
+
 # ---------- Serialización ----------
 
 def curso_dict(c: Curso, vista: str = "docente") -> dict:
@@ -103,8 +114,11 @@ def curso_dict(c: Curso, vista: str = "docente") -> dict:
             lecciones.append({"id": lec.id, "orden": lec.orden, "titulo": lec.titulo, "contenido": lec.contenido,
                               "minutos": lec.minutos, "aprobada": lec.aprobada, "ejercicios": ejercicios})
         if lecciones or docente_:
-            modulos.append({"id": m.id, "orden": m.orden, "titulo": m.titulo, "objetivo": m.objetivo,
-                            "lecciones": lecciones})
+            datos_modulo = {"id": m.id, "orden": m.orden, "titulo": m.titulo, "objetivo": m.objetivo,
+                            "lecciones": lecciones}
+            if docente_:
+                datos_modulo["materiales"] = [material_dict(x) for x in c.materiales if x.modulo_id == m.id]
+            modulos.append(datos_modulo)
     todas = [lec for m in c.modulos for lec in m.lecciones]
     datos = {
         "id": c.id, "nombre": c.nombre, "institucion": c.institucion, "docente": c.docente, "origen": c.origen,
@@ -113,8 +127,71 @@ def curso_dict(c: Curso, vista: str = "docente") -> dict:
         "alumnos": len(c.alumnos),
     }
     if docente_:
-        datos["codigo"] = c.codigo
+        datos.update({"codigo": c.codigo, "desbloqueo_progresivo": c.desbloqueo_progresivo,
+                      "limite_diario": c.limite_diario, "costo_actividades_usd": COSTO_ACTIVIDADES_USD,
+                      "materiales_generales": [material_dict(x) for x in c.materiales if x.modulo_id is None]})
     return datos
+
+
+def material_dict(m: Material) -> dict:
+    return {"id": m.id, "modulo_id": m.modulo_id, "nombre": m.nombre, "tipo": m.tipo, "caracteres": len(m.texto),
+            "vista_previa": m.texto[:240], "creado": m.creado.isoformat()}
+
+
+def _a_utc(f: datetime) -> datetime:
+    return f if f.tzinfo else f.replace(tzinfo=timezone.utc)
+
+
+def estado_alumno(s, c: Curso, alumno_id: str) -> dict:
+    """Qué tiene abierto el estudiante. Con desbloqueo progresivo, cada lección se abre cuando aprobó la anterior
+    (todos sus ejercicios con 60 o más y la lección completada), y cada ejercicio cuando aprobó el anterior."""
+    completadas = {x.leccion_id for x in s.scalars(select(Avance).where(Avance.alumno_id == alumno_id))}
+    mejores: dict[str, int] = {}
+    for e in s.scalars(select(Entrega).where(Entrega.alumno_id == alumno_id)):
+        mejores[e.ejercicio_id] = max(mejores.get(e.ejercicio_id, 0), e.puntaje)
+    progresivo = c.desbloqueo_progresivo
+    lecciones, ejercicios = {}, {}
+    anteriores_aprobadas = True
+    for lec in (lec for m in c.modulos for lec in m.lecciones if lec.aprobada):
+        bloqueada = progresivo and not anteriores_aprobadas
+        siguiente_abierto, todos = True, True
+        for e in lec.ejercicios:
+            aprobado = mejores.get(e.id, 0) >= APROBADO
+            ejercicios[e.id] = {"bloqueado": bloqueada or (progresivo and not siguiente_abierto), "aprobado": aprobado}
+            if not aprobado:
+                todos, siguiente_abierto = False, False
+        aprobada = lec.id in completadas and todos
+        lecciones[lec.id] = {"bloqueada": bloqueada, "aprobada": aprobada, "ejercicios_aprobados": todos}
+        anteriores_aprobadas = anteriores_aprobadas and aprobada
+    return {"lecciones": lecciones, "ejercicios": ejercicios}
+
+
+def curso_para_alumno(s, c: Curso, alumno_id: str) -> dict:
+    """Vista del estudiante: lecciones aprobadas, con lo bloqueado sin contenido."""
+    datos = curso_dict(c, "alumno")
+    estado = estado_alumno(s, c, alumno_id)
+    for m in datos["modulos"]:
+        for lec in m["lecciones"]:
+            le = estado["lecciones"][lec["id"]]
+            lec.update({"bloqueada": le["bloqueada"], "aprobada_por_mi": le["aprobada"]})
+            if le["bloqueada"]:
+                lec.update({"contenido": "", "ejercicios": [{"id": e["id"], "tipo": e["tipo"], "bloqueado": True,
+                                                            "enunciado": "", "opciones": []} for e in lec["ejercicios"]]})
+                continue
+            for e in lec["ejercicios"]:
+                ee = estado["ejercicios"][e["id"]]
+                e.update({"bloqueado": ee["bloqueado"], "aprobado": ee["aprobado"]})
+                if ee["bloqueado"]:
+                    e.update({"enunciado": "", "opciones": []})
+    datos["desbloqueo_progresivo"] = c.desbloqueo_progresivo
+    return datos
+
+
+def preguntas_de_hoy(s, alumno_id: str) -> int:
+    inicio = datetime.now(ZONA).replace(hour=0, minute=0, second=0, microsecond=0)
+    desde = datetime.now(timezone.utc) - timedelta(days=2)
+    fechas = s.scalars(select(Pregunta.fecha).where(Pregunta.alumno_id == alumno_id, Pregunta.fecha >= desde)).all()
+    return sum(1 for f in fechas if _a_utc(f) >= inicio)
 
 
 def pregunta_dict(p: Pregunta) -> dict:
@@ -246,6 +323,103 @@ def ver_curso(curso_id: str) -> dict:
         return curso_dict(_curso(s, curso_id))
 
 
+@app.patch("/api/cursos/{curso_id}", dependencies=docente)
+def configurar_curso(curso_id: str, cambio: CambioCurso) -> dict:
+    """Desbloqueo progresivo y tope de preguntas por día al tutor."""
+    with sesion() as s:
+        c = _curso(s, curso_id)
+        for campo, valor in cambio.model_dump(exclude_none=True).items():
+            setattr(c, campo, valor)
+        s.commit()
+        return curso_dict(c)
+
+
+@app.post("/api/cursos/{curso_id}/materiales", status_code=201, dependencies=docente)
+async def subir_material(
+    curso_id: str,
+    modulo_id: str | None = Form(default=None),
+    titulo: str | None = Form(default=None, max_length=200),
+    texto: str | None = Form(default=None, max_length=200_000),
+    archivo: UploadFile | None = File(default=None),
+) -> dict:
+    """Material de una unidad: PDF, PowerPoint (.pptx), Word (.docx), .txt o texto pegado. Lo usa el tutor."""
+    if archivo is not None:
+        datos = await archivo.read(MAX_ARCHIVO + 1)
+        if len(datos) > MAX_ARCHIVO:
+            raise HTTPException(413, "El archivo pesa más de 25 MB.")
+        try:
+            tipo, contenido = texto_de_archivo(archivo.filename or "archivo", datos)
+        except ProgramaIlegible as e:
+            raise HTTPException(422, str(e)) from e
+        nombre = titulo or archivo.filename or "Material"
+    elif texto and len(texto.strip()) >= 20:
+        tipo, contenido, nombre = "texto", texto.strip(), titulo or "Texto pegado"
+    else:
+        raise HTTPException(422, "Subí un archivo o pegá al menos un párrafo de texto.")
+    with sesion() as s:
+        c = _curso(s, curso_id)
+        if modulo_id and (s.get(Modulo, modulo_id) is None or s.get(Modulo, modulo_id).curso_id != c.id):
+            raise HTTPException(404, "No existe esa unidad en el curso")
+        m = Material(curso_id=c.id, modulo_id=modulo_id or None, nombre=nombre[:200], tipo=tipo, texto=contenido)
+        s.add(m)
+        s.commit()
+        return material_dict(m)
+
+
+@app.delete("/api/materiales/{material_id}", status_code=204, dependencies=docente)
+def borrar_material(material_id: str) -> None:
+    with sesion() as s:
+        m = s.get(Material, material_id)
+        if m is None:
+            raise HTTPException(404, "No existe ese material")
+        s.delete(m)
+        s.commit()
+
+
+@app.post("/api/modulos/{modulo_id}/actividades", status_code=201, dependencies=docente)
+async def crear_actividades(modulo_id: str) -> dict:
+    """Arma actividades de práctica con el material de la unidad. Quedan en borrador, en una lección nueva."""
+    with sesion() as s:
+        m = s.get(Modulo, modulo_id)
+        if m is None:
+            raise HTTPException(404, "No existe esa unidad")
+        c = m.curso
+        textos = [x.texto for x in c.materiales if x.modulo_id == m.id]
+        if not textos:  # sin material subido, usa las lecciones de la unidad
+            textos = [lec.contenido for lec in m.lecciones]
+        curso_nombre, unidad = c.nombre, m.titulo
+    actividades, origen = await generar_actividades(curso_nombre, unidad, textos, config())
+    with sesion() as s:
+        m = s.get(Modulo, modulo_id)
+        leccion = Leccion(orden=len(m.lecciones) + 1, titulo=f"Actividades: {unidad}"[:200], minutos=15, aprobada=False,
+                          contenido=("Actividades de práctica de la unidad. Se abren de a una: cuando aprobás una, "
+                                     "se desbloquea la siguiente." if origen == "ia" else
+                                     "**Borrador sin IA.** Actividades armadas con oraciones del material: revisalas "
+                                     "y editalas antes de aprobarlas."))
+        for k, e in enumerate(actividades, start=1):
+            leccion.ejercicios.append(Ejercicio(orden=k, tipo=e["tipo"], enunciado=e["enunciado"],
+                                                opciones=e.get("opciones", []), correcta=e.get("correcta"),
+                                                criterio=e.get("criterio", "")))
+        m.lecciones.append(leccion)
+        s.commit()
+        return {**curso_dict(m.curso), "origen_actividades": origen}
+
+
+@app.post("/api/cursos/{curso_id}/dudas-semana", dependencies=docente)
+async def dudas_semana(curso_id: str) -> dict:
+    """Las 3 dudas más frecuentes de los últimos 7 días, para preparar la clase."""
+    hace_una_semana = datetime.now(timezone.utc) - timedelta(days=7)
+    with sesion() as s:
+        c = _curso(s, curso_id)
+        filas = s.scalars(select(Pregunta).where(Pregunta.curso_id == curso_id,
+                                                 Pregunta.fecha >= hace_una_semana - timedelta(hours=3))).all()
+        preguntas = [{"texto": p.texto, "en_tema": p.en_tema, "lecciones": [f["titulo"] for f in p.fuentes]}
+                     for p in filas if _a_utc(p.fecha) >= hace_una_semana]
+        nombre = c.nombre
+    dudas, origen = await dudas_de_la_semana(nombre, preguntas, config())
+    return {"dudas": dudas, "origen": origen, "preguntas": len(preguntas), "costo_usd": COSTO_RESUMEN_USD}
+
+
 @app.post("/api/cursos/{curso_id}/aprobar-todo", dependencies=docente)
 def aprobar_todo(curso_id: str) -> dict:
     with sesion() as s:
@@ -326,8 +500,10 @@ def yo(yo: dict = Depends(solo_alumno)) -> dict:
         avances = s.scalars(select(Avance).where(Avance.alumno_id == a.id)).all()
         entregas = s.scalars(select(Entrega).where(Entrega.alumno_id == a.id).order_by(Entrega.fecha)).all()
         preguntas = s.scalars(select(Pregunta).where(Pregunta.alumno_id == a.id).order_by(Pregunta.fecha)).all()
+        curso = s.get(Curso, a.curso_id)
         return {
             "id": a.id, "alias": a.alias, "curso_id": a.curso_id,
+            "preguntas_hoy": preguntas_de_hoy(s, a.id), "limite_diario": curso.limite_diario,
             "completadas": sorted({x.leccion_id for x in avances}),
             # la última entrega de cada ejercicio
             "entregas": {e.ejercicio_id: {"respuesta": e.respuesta, "puntaje": e.puntaje,
@@ -339,13 +515,20 @@ def yo(yo: dict = Depends(solo_alumno)) -> dict:
 @app.get("/api/alumno/curso")
 def curso_del_alumno(yo: dict = Depends(solo_alumno)) -> dict:
     with sesion() as s:
-        return curso_dict(_curso(s, yo["curso_id"]), "alumno")
+        return curso_para_alumno(s, _curso(s, yo["curso_id"]), yo["alumno_id"])
 
 
 @app.post("/api/alumno/lecciones/{leccion_id}/completar")
 def completar(leccion_id: str, yo: dict = Depends(solo_alumno)) -> dict:
     with sesion() as s:
-        _leccion_del_alumno(s, leccion_id, yo)
+        lec = _leccion_del_alumno(s, leccion_id, yo)
+        c = lec.modulo.curso
+        if c.desbloqueo_progresivo:
+            estado = estado_alumno(s, c, yo["alumno_id"])["lecciones"][leccion_id]
+            if estado["bloqueada"]:
+                raise HTTPException(403, "Primero aprobá la lección anterior.")
+            if not estado["ejercicios_aprobados"]:
+                raise HTTPException(409, f"Para seguir, aprobá los ejercicios de esta lección ({APROBADO} puntos o más).")
         ya = s.scalar(select(Avance).where(Avance.alumno_id == yo["alumno_id"], Avance.leccion_id == leccion_id))
         if ya is None:
             s.add(Avance(alumno_id=yo["alumno_id"], leccion_id=leccion_id))
@@ -359,7 +542,10 @@ async def responder_ejercicio(ejercicio_id: str, r: Respuesta, yo: dict = Depend
         e = s.get(Ejercicio, ejercicio_id)
         if e is None:
             raise HTTPException(404, "No existe ese ejercicio")
-        _leccion_del_alumno(s, e.leccion_id, yo)
+        lec = _leccion_del_alumno(s, e.leccion_id, yo)
+        c = lec.modulo.curso
+        if c.desbloqueo_progresivo and estado_alumno(s, c, yo["alumno_id"])["ejercicios"][e.id]["bloqueado"]:
+            raise HTTPException(403, "Este ejercicio se abre cuando apruebes el anterior.")
         tipo, correcta, enunciado, criterio = e.tipo, e.correcta, e.enunciado, e.criterio
     if tipo == "opcion":
         puntaje, devolucion = corregir_opcion(correcta, r.respuesta)
@@ -376,13 +562,23 @@ async def responder_ejercicio(ejercicio_id: str, r: Respuesta, yo: dict = Depend
 async def tutor(p: PreguntaTutor, yo: dict = Depends(solo_alumno)) -> dict:
     with sesion() as s:
         c = _curso(s, yo["curso_id"])
+        hechas = preguntas_de_hoy(s, yo["alumno_id"])
+        if hechas >= c.limite_diario:
+            raise HTTPException(429, f"Llegaste a las {c.limite_diario} preguntas de hoy. Mañana podés seguir: "
+                                     "mientras tanto, repasá las lecciones o anotá la duda para la clase.")
         lecciones = [{"id": lec.id, "titulo": lec.titulo, "contenido": lec.contenido}
                      for m in c.modulos for lec in m.lecciones if lec.aprobada]
-        nombre = c.nombre
-    resultado = await responder(p.pregunta, nombre, material(lecciones), config())
+        materiales = [{"nombre": x.nombre, "texto": x.texto} for x in c.materiales]
+        anteriores = s.scalars(select(Pregunta).where(Pregunta.alumno_id == yo["alumno_id"])
+                               .order_by(Pregunta.fecha.desc()).limit(3)).all()
+        historial = [{"pregunta": q.texto, "respuesta": q.respuesta, "fuentes": [f["titulo"] for f in q.fuentes]}
+                     for q in reversed(anteriores)]
+        nombre, limite = c.nombre, c.limite_diario
+    resultado = await responder(p.pregunta, nombre, material(lecciones, materiales), config(), historial,
+                                texto_completo(lecciones, materiales))
     with sesion() as s:
         preg = Pregunta(alumno_id=yo["alumno_id"], curso_id=yo["curso_id"], texto=p.pregunta,
                         respuesta=resultado["respuesta"], fuentes=resultado["fuentes"], en_tema=resultado["en_tema"])
         s.add(preg)
         s.commit()
-        return pregunta_dict(preg)
+        return {**pregunta_dict(preg), "modo": resultado.get("modo", "pista"), "restantes": max(0, limite - hechas - 1)}

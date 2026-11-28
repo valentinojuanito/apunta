@@ -25,14 +25,23 @@ function BloqueEjercicio({
       const r = await api.responder(ejercicio.id, respuesta);
       setResultado({ ...r, respuesta });
       onEntrega();
+    } catch (e) {
+      setResultado({ respuesta, puntaje: 0, devolucion: e instanceof Error ? e.message : "No se pudo enviar." });
     } finally {
       setEnviando(false);
     }
   }
 
+  if (ejercicio.bloqueado)
+    return (
+      <div className="rounded-lg border border-dashed border-stone-300 bg-stone-50 p-4 text-sm text-stone-500">
+        <span aria-hidden>🔒</span> Se abre cuando apruebes el ejercicio anterior.
+      </div>
+    );
+
   return (
     <div className="rounded-lg border border-stone-200 bg-white p-4">
-      <p className="font-medium">{ejercicio.enunciado}</p>
+      <p className="whitespace-pre-line font-medium">{ejercicio.enunciado}</p>
       {ejercicio.tipo === "opcion" ? (
         <div className="mt-3 space-y-1.5">
           {ejercicio.opciones.map((o, i) => (
@@ -78,14 +87,18 @@ function BloqueEjercicio({
 
 function Tutor({
   historial,
+  restantesAlEntrar,
   onIrALeccion,
 }: {
   historial: PreguntaTutor[];
+  restantesAlEntrar: number;
   onIrALeccion: (id: string) => void;
 }) {
   const [mensajes, setMensajes] = useState<PreguntaTutor[]>(historial);
   const [texto, setTexto] = useState("");
   const [pensando, setPensando] = useState(false);
+  const [restantes, setRestantes] = useState(restantesAlEntrar);
+  const [tope, setTope] = useState<string | null>(null);
   const fin = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -101,6 +114,15 @@ function Tutor({
     try {
       const r = await api.preguntar(pregunta);
       setMensajes((m) => [...m, r]);
+      if (r.restantes !== undefined) setRestantes(r.restantes);
+    } catch (err) {
+      if (err instanceof ErrorApi && err.estado === 429) {
+        setTope(err.message);
+        setRestantes(0);
+      } else {
+        setTope("No se pudo enviar la pregunta. Probá de nuevo.");
+      }
+      setTexto(pregunta);
     } finally {
       setPensando(false);
     }
@@ -130,23 +152,33 @@ function Tutor({
               <Markdown texto={m.respuesta} className="!text-sm" />
               {m.fuentes.length > 0 && (
                 <div className="mt-2 flex flex-wrap gap-1.5">
-                  {m.fuentes.map((f) => (
-                    <button
-                      key={f.leccion_id}
-                      onClick={() => onIrALeccion(f.leccion_id)}
-                      className="rounded-full border border-marca/40 bg-white px-2 py-0.5 text-xs text-marca hover:bg-marca-claro"
-                    >
-                      Lección: {f.titulo}
-                    </button>
-                  ))}
+                  {m.fuentes.map((f) =>
+                    f.leccion_id ? (
+                      <button
+                        key={f.titulo}
+                        onClick={() => onIrALeccion(f.leccion_id)}
+                        className="rounded-full border border-marca/40 bg-white px-2 py-0.5 text-xs text-marca hover:bg-marca-claro"
+                      >
+                        Lección: {f.titulo}
+                      </button>
+                    ) : (
+                      <span key={f.titulo} className="rounded-full border border-stone-300 bg-white px-2 py-0.5 text-xs text-stone-600">
+                        {f.titulo}
+                      </span>
+                    ),
+                  )}
                 </div>
               )}
             </div>
           </div>
         ))}
         {pensando && <p className="text-sm text-stone-500">Pensando…</p>}
+        {tope && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{tope}</p>}
         <div ref={fin} />
       </div>
+      <p className="px-4 pt-2 text-xs text-stone-500">
+        {restantes > 0 ? `Te quedan ${restantes} preguntas hoy.` : "Por hoy llegaste al tope de preguntas."}
+      </p>
       <form onSubmit={preguntar} className="flex gap-2 border-t border-stone-100 p-3">
         <input
           value={texto}
@@ -155,7 +187,7 @@ function Tutor({
           className="flex-1 rounded-lg border border-stone-300 px-3 py-2 text-sm focus:border-marca focus:outline-none"
         />
         <button
-          disabled={pensando || !texto.trim()}
+          disabled={pensando || !texto.trim() || restantes <= 0}
           className="rounded-lg bg-marca px-3 py-2 text-sm font-semibold text-white disabled:opacity-50"
         >
           Enviar
@@ -171,6 +203,7 @@ export default function Estudiante() {
   const [alumno, setAlumno] = useState<Alumno | null>(null);
   const [curso, setCurso] = useState<Curso | null>(null);
   const [actual, setActual] = useState<string | null>(null);
+  const [avisoLeccion, setAvisoLeccion] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
     const [a, c] = await Promise.all([api.yo(), api.cursoAlumno()]);
@@ -187,7 +220,10 @@ export default function Estudiante() {
     cargar()
       .then(({ a, c }) => {
         const lecciones = c.modulos.flatMap((m) => m.lecciones);
-        const siguiente = lecciones.find((l) => !a.completadas.includes(l.id)) ?? lecciones[0];
+        const siguiente =
+          lecciones.find((l) => !l.bloqueada && !a.completadas.includes(l.id)) ??
+          lecciones.filter((l) => !l.bloqueada).at(-1) ??
+          lecciones[0];
         setActual(siguiente?.id ?? null);
       })
       .catch((e) => {
@@ -206,9 +242,18 @@ export default function Estudiante() {
   const avance = lecciones.length ? Math.round((100 * hechas) / lecciones.length) : 0;
   const indice = leccion ? lecciones.indexOf(leccion) : -1;
 
+  const faltanEjercicios =
+    Boolean(curso.desbloqueo_progresivo) && leccion ? leccion.ejercicios.some((e) => !e.aprobado) : false;
+
   async function marcarVista() {
     if (!leccion || !alumno) return;
-    await api.completar(leccion.id);
+    try {
+      await api.completar(leccion.id);
+    } catch (e) {
+      setAvisoLeccion(e instanceof Error ? e.message : "No se pudo guardar.");
+      return;
+    }
+    setAvisoLeccion(null);
     await cargar();
     const proxima = lecciones[indice + 1];
     if (proxima) setActual(proxima.id);
@@ -249,12 +294,17 @@ export default function Estudiante() {
                   return (
                     <li key={l.id}>
                       <button
-                        onClick={() => setActual(l.id)}
+                        onClick={() => {
+                          setActual(l.id);
+                          setAvisoLeccion(null);
+                        }}
                         className={`flex w-full items-start gap-2 rounded-md px-2 py-1 text-left text-sm ${
                           l.id === actual ? "bg-marca-claro font-semibold text-marca" : "hover:bg-stone-50"
-                        }`}
+                        } ${l.bloqueada ? "text-stone-400" : ""}`}
                       >
-                        <span className={hecha ? "text-marca" : "text-stone-300"}>{hecha ? "✓" : "○"}</span>
+                        <span className={hecha ? "text-marca" : "text-stone-300"} aria-hidden>
+                          {l.bloqueada ? "🔒" : hecha ? "✓" : "○"}
+                        </span>
                         <span>{l.titulo}</span>
                       </button>
                     </li>
@@ -274,8 +324,18 @@ export default function Estudiante() {
                 </p>
                 <h2 className="mt-1 text-2xl font-bold">{leccion.titulo}</h2>
               </div>
-              <Markdown texto={leccion.contenido} />
-              {leccion.ejercicios.length > 0 && (
+              {leccion.bloqueada ? (
+                <div className="rounded-lg border border-dashed border-stone-300 bg-stone-50 p-6 text-center text-stone-600">
+                  <p className="text-2xl" aria-hidden>
+                    🔒
+                  </p>
+                  <p className="mt-2 font-semibold">Esta lección se abre cuando apruebes la anterior.</p>
+                  <p className="mt-1 text-sm">Aprobá sus ejercicios con 60 o más y tocá «Listo, siguiente lección».</p>
+                </div>
+              ) : (
+                <Markdown texto={leccion.contenido} />
+              )}
+              {!leccion.bloqueada && leccion.ejercicios.length > 0 && (
                 <div className="space-y-3">
                   <h3 className="font-bold">Practicá</h3>
                   {leccion.ejercicios.map((e) => (
@@ -283,19 +343,29 @@ export default function Estudiante() {
                       key={e.id}
                       ejercicio={e}
                       previa={alumno.entregas[e.id]}
-                      onEntrega={() => {}}
+                      onEntrega={() => {
+                        cargar();
+                      }}
                     />
                   ))}
                 </div>
               )}
-              <div className="flex justify-end border-t border-stone-100 pt-4">
-                <button
-                  onClick={marcarVista}
-                  className="rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:opacity-90"
-                >
-                  {alumno.completadas.includes(leccion.id) ? "Seguir con la próxima" : "Listo, siguiente lección"}
-                </button>
-              </div>
+              {!leccion.bloqueada && (
+                <div className="flex flex-wrap items-center justify-end gap-3 border-t border-stone-100 pt-4">
+                  {(avisoLeccion || faltanEjercicios) && (
+                    <p className="text-sm text-amber-800">
+                      {avisoLeccion ?? "Para seguir, aprobá los ejercicios de esta lección con 60 o más."}
+                    </p>
+                  )}
+                  <button
+                    onClick={marcarVista}
+                    disabled={faltanEjercicios}
+                    className="rounded-lg bg-marca px-4 py-2 text-sm font-semibold text-white hover:opacity-90 disabled:opacity-50"
+                  >
+                    {alumno.completadas.includes(leccion.id) ? "Seguir con la próxima" : "Listo, siguiente lección"}
+                  </button>
+                </div>
+              )}
             </>
           ) : (
             <p className="text-stone-500">Tu docente todavía no publicó lecciones.</p>
@@ -305,6 +375,7 @@ export default function Estudiante() {
         <Tutor
           key={alumno.id}
           historial={alumno.preguntas}
+          restantesAlEntrar={Math.max(0, alumno.limite_diario - alumno.preguntas_hoy)}
           onIrALeccion={(lid) => setActual(lid)}
         />
       </div>

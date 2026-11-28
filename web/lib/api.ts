@@ -10,6 +10,9 @@ export type Ejercicio = {
   opciones: string[];
   correcta?: number | null;
   criterio?: string;
+  // Vista del estudiante con desbloqueo progresivo
+  bloqueado?: boolean;
+  aprobado?: boolean;
 };
 
 export type Leccion = {
@@ -20,9 +23,29 @@ export type Leccion = {
   minutos: number;
   aprobada: boolean;
   ejercicios: Ejercicio[];
+  // Vista del estudiante con desbloqueo progresivo
+  bloqueada?: boolean;
+  aprobada_por_mi?: boolean;
 };
 
-export type Modulo = { id: string; orden: number; titulo: string; objetivo: string; lecciones: Leccion[] };
+export type MaterialInfo = {
+  id: string;
+  modulo_id: string | null;
+  nombre: string;
+  tipo: "pdf" | "pptx" | "docx" | "txt" | "texto";
+  caracteres: number;
+  vista_previa: string;
+  creado: string;
+};
+
+export type Modulo = {
+  id: string;
+  orden: number;
+  titulo: string;
+  objetivo: string;
+  lecciones: Leccion[];
+  materiales?: MaterialInfo[];
+};
 
 export type Curso = {
   id: string;
@@ -37,7 +60,13 @@ export type Curso = {
   alumnos: number;
   codigo?: string;
   aviso?: string | null;
+  desbloqueo_progresivo?: boolean;
+  limite_diario?: number;
+  costo_actividades_usd?: number;
+  materiales_generales?: MaterialInfo[];
 };
+
+export type Duda = { tema: string; que_preguntan: string; como_reforzar: string; ejemplos: string[]; preguntas: number };
 
 export type CursoResumen = Omit<Curso, "modulos" | "programa">;
 
@@ -50,6 +79,8 @@ export type PreguntaTutor = {
   fuentes: Fuente[];
   en_tema: boolean;
   fecha: string;
+  modo?: "pista" | "explicacion";
+  restantes?: number;
 };
 
 export type Entrega = { respuesta: string; puntaje: number; devolucion: string };
@@ -58,6 +89,8 @@ export type Alumno = {
   id: string;
   alias: string;
   curso_id: string;
+  preguntas_hoy: number;
+  limite_diario: number;
   completadas: string[];
   entregas: Record<string, Entrega>;
   preguntas: PreguntaTutor[];
@@ -160,7 +193,7 @@ async function pedir<T>(ruta: string, rol: Rol, opciones?: RequestInit): Promise
     }
     throw new ErrorApi(r.status, detalle);
   }
-  return r.json();
+  return r.status === 204 ? (undefined as T) : r.json();
 }
 
 const post = (cuerpo?: unknown): RequestInit => ({ method: "POST", body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo) });
@@ -181,6 +214,19 @@ export const api = {
   cambiarLeccion: (id: string, cambio: { titulo?: string; contenido?: string; aprobada?: boolean }) =>
     pedir<Leccion>(`/api/lecciones/${id}`, "docente", { method: "PATCH", body: JSON.stringify(cambio) }),
   tablero: (cursoId: string) => pedir<Tablero>(`/api/cursos/${cursoId}/tablero`, "docente"),
+  configurarCurso: (id: string, cambio: { desbloqueo_progresivo?: boolean; limite_diario?: number }) =>
+    pedir<Curso>(`/api/cursos/${id}`, "docente", { method: "PATCH", body: JSON.stringify(cambio) }),
+  subirMaterial: (cursoId: string, formulario: FormData) =>
+    pedir<MaterialInfo>(`/api/cursos/${cursoId}/materiales`, "docente", { method: "POST", body: formulario }),
+  borrarMaterial: (id: string) => pedir<void>(`/api/materiales/${id}`, "docente", { method: "DELETE" }),
+  crearActividades: (moduloId: string) =>
+    pedir<Curso & { origen_actividades: "ia" | "demo" }>(`/api/modulos/${moduloId}/actividades`, "docente", post()),
+  dudasSemana: (cursoId: string) =>
+    pedir<{ dudas: Duda[]; origen: "ia" | "demo"; preguntas: number; costo_usd: number }>(
+      `/api/cursos/${cursoId}/dudas-semana`,
+      "docente",
+      post(),
+    ),
 
   // Estudiante
   entrarAlumno: (codigo: string, alias: string, pin: string) =>

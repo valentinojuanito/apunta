@@ -123,6 +123,8 @@ def test_alias_y_pin_del_estudiante(cliente):
 def test_estudiante_responde_y_pregunta(cliente):
     alumno = como_alumno(cliente)
     curso = cliente.get("/api/alumno/curso", headers=alumno).json()
+    # Sin desbloqueo progresivo, el estudiante puede ir a cualquier lección aprobada.
+    cliente.patch(f"/api/cursos/{curso['id']}", headers=como_docente(cliente), json={"desbloqueo_progresivo": False})
     docente = cliente.get(f"/api/cursos/{curso['id']}", headers=como_docente(cliente)).json()
     leccion = docente["modulos"][2]["lecciones"][1]  # Estadística descriptiva y gráficos
     opcion, abierta = leccion["ejercicios"]
@@ -219,3 +221,115 @@ def test_base_vieja_se_actualiza(tmp_path):
     db.iniciar(f"sqlite:///{ruta}", sembrar=False)
     with db.sesion() as s:
         assert len(s.get(db.Curso, "c1").codigo) == 6
+
+
+def test_desbloqueo_progresivo(cliente):
+    alumno = como_alumno(cliente, alias="Nico")
+    curso = cliente.get("/api/alumno/curso", headers=alumno).json()
+    assert curso["desbloqueo_progresivo"] is True
+    primera, segunda = curso["modulos"][0]["lecciones"][:2]
+    assert not primera["bloqueada"] and primera["contenido"]
+    assert segunda["bloqueada"] and segunda["contenido"] == "", "lo bloqueado no muestra el contenido"
+    assert cliente.post(f"/api/alumno/lecciones/{segunda['id']}/completar", headers=alumno).status_code == 403
+    # Sin aprobar los ejercicios, no puede dar por terminada la lección.
+    assert cliente.post(f"/api/alumno/lecciones/{primera['id']}/completar", headers=alumno).status_code == 409
+
+    docente = cliente.get(f"/api/cursos/{curso['id']}", headers=como_docente(cliente)).json()
+    for e in docente["modulos"][0]["lecciones"][0]["ejercicios"]:
+        respuesta = str(e["correcta"]) if e["tipo"] == "opcion" else "La media es sensible a valores extremos y la mediana no."
+        cliente.post(f"/api/alumno/ejercicios/{e['id']}/responder", headers=alumno, json={"respuesta": respuesta})
+    assert cliente.post(f"/api/alumno/lecciones/{primera['id']}/completar", headers=alumno).json()["ok"]
+    curso = cliente.get("/api/alumno/curso", headers=alumno).json()
+    assert not curso["modulos"][0]["lecciones"][1]["bloqueada"], "aprobada la primera, se abre la segunda"
+    assert curso["modulos"][0]["lecciones"][0]["aprobada_por_mi"] is True
+
+    cliente.patch(f"/api/cursos/{curso['id']}", headers=como_docente(cliente), json={"desbloqueo_progresivo": False})
+    curso = cliente.get("/api/alumno/curso", headers=alumno).json()
+    assert not any(lec["bloqueada"] for m in curso["modulos"] for lec in m["lecciones"])
+
+
+def test_tope_diario_del_tutor(cliente):
+    alumno = como_alumno(cliente, alias="Flor")
+    curso_id = cliente.get("/api/alumno", headers=alumno).json()["curso_id"]
+    cliente.patch(f"/api/cursos/{curso_id}", headers=como_docente(cliente), json={"limite_diario": 2})
+    r = cliente.post("/api/alumno/tutor", headers=alumno, json={"pregunta": "¿Qué es la mediana?"}).json()
+    assert r["restantes"] == 1
+    cliente.post("/api/alumno/tutor", headers=alumno, json={"pregunta": "¿Qué es un DataFrame?"})
+    r = cliente.post("/api/alumno/tutor", headers=alumno, json={"pregunta": "¿Qué es la media?"})
+    assert r.status_code == 429 and "Mañana podés seguir" in r.json()["detail"]
+    yo = cliente.get("/api/alumno", headers=alumno).json()
+    assert yo["preguntas_hoy"] == 2 and yo["limite_diario"] == 2
+
+
+def test_tutor_socratico(cliente):
+    alumno = como_alumno(cliente, alias="Ema")
+    r = cliente.post("/api/alumno/tutor", headers=alumno,
+                     json={"pregunta": "¿Cuándo conviene usar la mediana?"}).json()
+    assert r["modo"] == "pista" and "Pista" in r["respuesta"] and r["fuentes"]
+    r = cliente.post("/api/alumno/tutor", headers=alumno, json={"pregunta": "No me sale, explicamelo"}).json()
+    assert r["modo"] == "explicacion", "si se traba, explica con la lección"
+
+
+def test_material_por_unidad(cliente, tmp_path):
+    import io
+
+    from docx import Document
+    from pptx import Presentation
+
+    docente = como_docente(cliente)
+    curso = cliente.get("/api/cursos", headers=docente).json()[0]
+    modulo = cliente.get(f"/api/cursos/{curso['id']}", headers=docente).json()["modulos"][3]
+
+    presentacion = Presentation()
+    diapositiva = presentacion.slides.add_slide(presentacion.slide_layouts[1])
+    diapositiva.shapes.title.text = "Árboles de decisión"
+    diapositiva.placeholders[1].text = "Un árbol de decisión divide los datos con preguntas sobre las variables."
+    pptx = io.BytesIO()
+    presentacion.save(pptx)
+    documento = Document()
+    documento.add_paragraph("La validación cruzada repite el entrenamiento con distintas particiones de los datos.")
+    docx = io.BytesIO()
+    documento.save(docx)
+    archivos = [
+        ("clase-arboles.pptx", pptx.getvalue()),
+        ("apunte-validacion.docx", docx.getvalue()),
+        ("glosario.txt", "Sobreajuste: cuando el modelo aprende de memoria el entrenamiento y falla con datos nuevos.".encode()),
+        ("programa.pdf", pdf_con_texto(["Bosques aleatorios: muchos arboles de decision que votan entre si."])),
+    ]
+    for nombre, datos in archivos:
+        r = cliente.post(f"/api/cursos/{curso['id']}/materiales", headers=docente,
+                         data={"modulo_id": modulo["id"]}, files={"archivo": (nombre, datos)})
+        assert r.status_code == 201, r.text
+    r = cliente.post(f"/api/cursos/{curso['id']}/materiales", headers=docente,
+                     files={"archivo": ("foto.png", b"\x89PNG...")})
+    assert r.status_code == 422
+    modulo = cliente.get(f"/api/cursos/{curso['id']}", headers=docente).json()["modulos"][3]
+    assert {m["tipo"] for m in modulo["materiales"]} == {"pptx", "docx", "txt", "pdf"}
+
+    # El tutor usa el material subido y lo cita.
+    alumno = como_alumno(cliente, alias="Juli")
+    r = cliente.post("/api/alumno/tutor", headers=alumno,
+                     json={"pregunta": "¿Qué es un árbol de decisión y cómo divide los datos?"}).json()
+    assert r["en_tema"] and r["fuentes"][0]["titulo"] == "Material: clase-arboles.pptx"
+
+    # Actividades con el material de la unidad: quedan en borrador y se abren de a una.
+    curso_nuevo = cliente.post(f"/api/modulos/{modulo['id']}/actividades", headers=docente).json()
+    actividades = curso_nuevo["modulos"][3]["lecciones"][-1]
+    assert actividades["titulo"].startswith("Actividades:") and not actividades["aprobada"]
+    assert len(actividades["ejercicios"]) >= 2
+    vista = cliente.get("/api/alumno/curso", headers=alumno).json()
+    assert actividades["id"] not in [lec["id"] for m in vista["modulos"] for lec in m["lecciones"]]
+
+    material_id = modulo["materiales"][0]["id"]
+    assert cliente.delete(f"/api/materiales/{material_id}", headers=docente).status_code == 204
+
+
+def test_dudas_de_la_semana(cliente):
+    alumno = como_alumno(cliente, alias="Santi")
+    for pregunta in ("¿Qué es la mediana?", "¿Cuándo uso la mediana y no la media?", "¿Qué hace groupby?"):
+        cliente.post("/api/alumno/tutor", headers=alumno, json={"pregunta": pregunta})
+    curso_id = cliente.get("/api/alumno", headers=alumno).json()["curso_id"]
+    r = cliente.post(f"/api/cursos/{curso_id}/dudas-semana", headers=como_docente(cliente)).json()
+    assert r["origen"] == "demo" and r["preguntas"] >= 3
+    assert 1 <= len(r["dudas"]) <= 3 and r["dudas"][0]["preguntas"] >= 1
+    assert cliente.post(f"/api/cursos/{curso_id}/dudas-semana", headers=alumno).status_code == 401

@@ -43,10 +43,27 @@ class Curso(Base):
     origen: Mapped[str] = mapped_column(String(20), default="manual")  # manual | ia | demo
     # Código que el docente comparte con sus estudiantes para entrar al curso.
     codigo: Mapped[str] = mapped_column(String(12), unique=True, index=True, default=nuevo_codigo)
+    # Cada lección y cada ejercicio se abren cuando el estudiante aprueba el anterior. El docente lo puede apagar.
+    desbloqueo_progresivo: Mapped[bool] = mapped_column(Boolean, default=True)
+    # Preguntas por día que cada estudiante le puede hacer al tutor.
+    limite_diario: Mapped[int] = mapped_column(Integer, default=30)
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
     modulos: Mapped[list["Modulo"]] = relationship(
         back_populates="curso", cascade="all, delete-orphan", order_by="Modulo.orden")
     alumnos: Mapped[list["Alumno"]] = relationship(back_populates="curso", cascade="all, delete-orphan")
+    materiales: Mapped[list["Material"]] = relationship(cascade="all, delete-orphan", order_by="Material.creado")
+
+
+class Material(Base):
+    """Material que sube el docente para una unidad (PDF, PowerPoint, Word o texto). Lo usa el tutor."""
+    __tablename__ = "materiales"
+    id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
+    curso_id: Mapped[str] = mapped_column(ForeignKey("cursos.id"), index=True)
+    modulo_id: Mapped[str | None] = mapped_column(ForeignKey("modulos.id"), nullable=True, index=True)
+    nombre: Mapped[str] = mapped_column(String(200))
+    tipo: Mapped[str] = mapped_column(String(10))  # pdf | pptx | docx | txt | texto
+    texto: Mapped[str] = mapped_column(Text, default="")
+    creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
 
 
 class Modulo(Base):
@@ -150,6 +167,11 @@ def _migrar(motor) -> None:
                 con.execute(text("UPDATE cursos SET codigo = :c WHERE id = :i"), {"c": nuevo_codigo(), "i": curso_id})
         if "pin_hash" not in cols["alumnos"]:
             con.execute(text("ALTER TABLE alumnos ADD COLUMN pin_hash VARCHAR(200)"))
+        verdadero = "1" if motor.dialect.name == "sqlite" else "TRUE"
+        if "desbloqueo_progresivo" not in cols["cursos"]:
+            con.execute(text(f"ALTER TABLE cursos ADD COLUMN desbloqueo_progresivo BOOLEAN DEFAULT {verdadero}"))
+        if "limite_diario" not in cols["cursos"]:
+            con.execute(text("ALTER TABLE cursos ADD COLUMN limite_diario INTEGER DEFAULT 30"))
 
 
 def iniciar(url: str | None = None, sembrar: bool = True) -> None:

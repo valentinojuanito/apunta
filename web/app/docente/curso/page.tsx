@@ -4,6 +4,9 @@ import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { Suspense, useCallback, useEffect, useState } from "react";
 import { Markdown } from "@/components/Markdown";
+import { ConfiguracionCurso } from "@/components/ConfiguracionCurso";
+import { MaterialUnidad } from "@/components/MaterialUnidad";
+import { ResumenSemana } from "@/components/ResumenSemana";
 import { api, haceCuanto, linkParaEstudiantes, type Curso, type Leccion, type Tablero } from "@/lib/api";
 
 function TarjetaLeccion({ leccion, onCambio }: { leccion: Leccion; onCambio: () => void }) {
@@ -256,7 +259,7 @@ function CursoDocente() {
   const id = parametros.get("id") ?? "";
   const [curso, setCurso] = useState<Curso | null>(null);
   const [tablero, setTablero] = useState<Tablero | null>(null);
-  const [pestana, setPestana] = useState<"recorrido" | "tablero">("recorrido");
+  const [pestana, setPestana] = useState<"recorrido" | "tablero" | "configuracion">("recorrido");
   const [error, setError] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
@@ -291,7 +294,7 @@ function CursoDocente() {
           </p>
         </div>
         <div className="flex rounded-lg border border-stone-300 bg-white p-1 text-sm">
-          {(["recorrido", "tablero"] as const).map((p) => (
+          {(["recorrido", "tablero", "configuracion"] as const).map((p) => (
             <button
               key={p}
               onClick={() => setPestana(p)}
@@ -299,7 +302,7 @@ function CursoDocente() {
                 pestana === p ? "bg-marca text-white" : "text-stone-600"
               }`}
             >
-              {p === "recorrido" ? "Recorrido" : "Tablero"}
+              {p === "recorrido" ? "Recorrido" : p === "tablero" ? "Tablero" : "Configuración"}
             </button>
           ))}
         </div>
@@ -314,8 +317,13 @@ function CursoDocente() {
 
       {curso.codigo && <CodigoDelCurso codigo={curso.codigo} />}
 
-      {pestana === "tablero" ? (
-        <VistaTablero t={tablero} />
+      {pestana === "configuracion" ? (
+        <ConfiguracionCurso curso={curso} onCambio={setCurso} />
+      ) : pestana === "tablero" ? (
+        <div className="space-y-6">
+          <ResumenSemana cursoId={curso.id} />
+          <VistaTablero t={tablero} />
+        </div>
       ) : (
         <div className="space-y-6">
           {pendientes > 0 && (
@@ -345,6 +353,7 @@ function CursoDocente() {
                   <TarjetaLeccion key={l.id} leccion={l} onCambio={cargar} />
                 ))}
               </ul>
+              <MaterialUnidad curso={curso} modulo={m} onCambio={cargar} />
             </section>
           ))}
           {curso.programa && (
