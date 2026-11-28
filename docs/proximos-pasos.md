@@ -2,18 +2,25 @@
 
 En orden. Cada uno es una tarea para pedirle a Claude Code.
 
-## Para el mail al profesor (antes del 13 de diciembre)
+## Hecho
 
-1. **Probar con la clave de Claude.** Cargar `ANTHROPIC_API_KEY` y verificar el tutor, la corrección de respuestas abiertas y la generación de un curso desde un programa.
-2. **Cargar el programa real de Ciencia de datos** cuando lo tengas, generar el recorrido, revisarlo y aprobarlo.
-3. **Publicar la demo** (web en Vercel, API en Railway o Render, Postgres en Neon o Supabase) para mandar un link.
-4. **Video corto de 2 minutos** recorriendo docente y estudiante, para el mail y para la presentación del primer día.
+- Carga del programa en PDF o texto, con un borrador limpio por unidades aunque no haya IA.
+- Acceso separado: PIN del docente; código del curso, alias y PIN para estudiantes.
+- Archivos para publicar (`render.yaml`, `docs/deploy.md`) y prueba real con costo estimado.
+- Borrador del mail al profesor (`docs/mail-santiago.md`).
+
+## Para el mail al profesor (semana del 14 de diciembre)
+
+1. **Prueba real** con la clave de Claude (`docs/prueba-real.md`).
+2. **Publicar la demo** siguiendo `docs/deploy.md`, con la API en el plan pago para que no tarde en abrir.
+3. **Video corto de 2 minutos** recorriendo docente y estudiante, para el mail y para la primera semana.
+4. **Mandar el mail** con el link, el PIN y el código.
 
 ## Para el piloto de verano (desde el 25 de enero)
 
-5. **Acceso real:** el docente entra con email; los estudiantes, con un código de invitación del curso y un alias.
+5. **Cargar el programa real de Ciencia de datos**, revisar el recorrido y aprobarlo antes del 25 de enero.
 6. **Material del docente:** subir apuntes o PDFs y que el tutor también los use, siempre aprobados.
-7. **Métricas del piloto:** uso semanal por estudiante y el criterio de éxito acordado (por ejemplo, 70% de uso semanal durante 6 semanas).
+7. **Métricas del piloto:** uso semanal por estudiante y el criterio de éxito acordado (por ejemplo, 70% de uso semanal durante el mes).
 8. **Encuesta de cierre** para estudiantes y docente, y un resumen para la reunión con la dirección.
 
 ## Para empresas (febrero)

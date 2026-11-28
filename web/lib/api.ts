@@ -1,5 +1,7 @@
 // Cliente de la API de Tiza. La URL se configura con NEXT_PUBLIC_API_URL.
 export const API = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8001";
+// Código del curso de ejemplo, para mostrarlo en la portada de la demo. Vacío en el piloto real.
+export const CODIGO_DEMO = process.env.NEXT_PUBLIC_CODIGO_DEMO ?? "";
 
 export type Ejercicio = {
   id: string;
@@ -33,6 +35,8 @@ export type Curso = {
   lecciones_total: number;
   lecciones_aprobadas: number;
   alumnos: number;
+  codigo?: string;
+  aviso?: string | null;
 };
 
 export type CursoResumen = Omit<Curso, "modulos" | "programa">;
@@ -60,7 +64,7 @@ export type Alumno = {
 };
 
 export type Tablero = {
-  curso: { id: string; nombre: string; institucion: string; lecciones_aprobadas: number };
+  curso: { id: string; nombre: string; institucion: string; lecciones_aprobadas: number; codigo: string };
   alumnos: {
     id: string;
     alias: string;
@@ -75,45 +79,122 @@ export type Tablero = {
   recientes: { alias: string; texto: string; fecha: string }[];
 };
 
-async function pedir<T>(ruta: string, opciones?: RequestInit): Promise<T> {
+export type Salud = { ok: boolean; modo: "demo" | "real"; pide_pin: boolean };
+
+// ---------- Sesiones (docente y estudiante, separadas) ----------
+
+export type SesionAlumno = { token: string; alias: string; curso: string; curso_id: string };
+
+const CLAVE_DOCENTE = "tiza_docente";
+const CLAVE_ALUMNO = "tiza_alumno";
+
+function leer(clave: string): string | null {
+  try {
+    return localStorage.getItem(clave);
+  } catch {
+    return null;
+  }
+}
+
+function escribir(clave: string, valor: string | null) {
+  try {
+    if (valor === null) localStorage.removeItem(clave);
+    else localStorage.setItem(clave, valor);
+  } catch {
+    // sin almacenamiento: se vuelve a pedir el acceso
+  }
+}
+
+export const sesiones = {
+  docente: () => leer(CLAVE_DOCENTE),
+  alumno: (): SesionAlumno | null => {
+    try {
+      return JSON.parse(leer(CLAVE_ALUMNO) ?? "null");
+    } catch {
+      return null;
+    }
+  },
+  guardarDocente: (token: string) => escribir(CLAVE_DOCENTE, token),
+  guardarAlumno: (s: SesionAlumno) => escribir(CLAVE_ALUMNO, JSON.stringify(s)),
+  salirDocente: () => escribir(CLAVE_DOCENTE, null),
+  salirAlumno: () => escribir(CLAVE_ALUMNO, null),
+};
+
+// ---------- Pedidos ----------
+
+export class ErrorApi extends Error {
+  constructor(
+    public estado: number,
+    mensaje: string,
+  ) {
+    super(mensaje);
+  }
+}
+
+type Rol = "docente" | "alumno" | null;
+
+async function pedir<T>(ruta: string, rol: Rol, opciones?: RequestInit): Promise<T> {
+  const token = rol === "docente" ? sesiones.docente() : rol === "alumno" ? sesiones.alumno()?.token : null;
+  const esFormulario = opciones?.body instanceof FormData;
   const r = await fetch(`${API}${ruta}`, {
     ...opciones,
-    headers: { "content-type": "application/json", ...(opciones?.headers ?? {}) },
+    headers: {
+      ...(esFormulario ? {} : { "content-type": "application/json" }),
+      ...(token ? { authorization: `Bearer ${token}` } : {}),
+      ...(opciones?.headers ?? {}),
+    },
     cache: "no-store",
   });
   if (!r.ok) {
-    let detalle = `${r.status}`;
+    let detalle = `Error ${r.status}`;
     try {
       const cuerpo = await r.json();
-      detalle = typeof cuerpo.detail === "string" ? cuerpo.detail : JSON.stringify(cuerpo.detail);
+      detalle =
+        typeof cuerpo.detail === "string"
+          ? cuerpo.detail
+          : Array.isArray(cuerpo.detail)
+            ? "Revisá los datos: falta algo o tiene un formato que no va."
+            : detalle;
     } catch {
       // sin cuerpo JSON
     }
-    throw new Error(detalle);
+    throw new ErrorApi(r.status, detalle);
   }
   return r.json();
 }
 
-const post = (cuerpo: unknown): RequestInit => ({ method: "POST", body: JSON.stringify(cuerpo) });
+const post = (cuerpo?: unknown): RequestInit => ({ method: "POST", body: cuerpo === undefined ? undefined : JSON.stringify(cuerpo) });
 
 export const api = {
-  salud: () => pedir<{ ok: boolean; modo: "demo" | "real" }>("/api/salud"),
-  cursos: () => pedir<CursoResumen[]>("/api/cursos"),
-  curso: (id: string, vista: "docente" | "alumno") => pedir<Curso>(`/api/cursos/${id}?vista=${vista}`),
+  salud: () => pedir<Salud>("/api/salud", null),
+
+  // Docente
+  entrarDocente: (pin: string) => pedir<{ token: string }>("/api/docente/entrar", null, post({ pin })),
+  accesoDocente: () => pedir<{ ok: boolean }>("/api/docente/acceso", "docente"),
+  cursos: () => pedir<CursoResumen[]>("/api/cursos", "docente"),
+  curso: (id: string) => pedir<Curso>(`/api/cursos/${id}`, "docente"),
   crearCurso: (datos: { nombre: string; institucion: string; docente: string; programa: string }) =>
-    pedir<Curso>("/api/cursos", post(datos)),
-  aprobarTodo: (id: string) => pedir<Curso>(`/api/cursos/${id}/aprobar-todo`, { method: "POST" }),
+    pedir<Curso>("/api/cursos", "docente", post(datos)),
+  crearCursoDesdePdf: (formulario: FormData) =>
+    pedir<Curso>("/api/cursos/pdf", "docente", { method: "POST", body: formulario }),
+  aprobarTodo: (id: string) => pedir<Curso>(`/api/cursos/${id}/aprobar-todo`, "docente", post()),
   cambiarLeccion: (id: string, cambio: { titulo?: string; contenido?: string; aprobada?: boolean }) =>
-    pedir<Leccion>(`/api/lecciones/${id}`, { method: "PATCH", body: JSON.stringify(cambio) }),
-  alumnos: (cursoId: string) => pedir<{ id: string; alias: string }[]>(`/api/cursos/${cursoId}/alumnos`),
-  alumno: (id: string) => pedir<Alumno>(`/api/alumnos/${id}`),
-  completar: (leccionId: string, alumnoId: string) =>
-    pedir<{ ok: boolean }>(`/api/lecciones/${leccionId}/completar`, post({ alumno_id: alumnoId })),
-  responder: (ejercicioId: string, alumnoId: string, respuesta: string) =>
-    pedir<Entrega>(`/api/ejercicios/${ejercicioId}/responder`, post({ alumno_id: alumnoId, respuesta })),
-  preguntar: (cursoId: string, alumnoId: string, pregunta: string) =>
-    pedir<PreguntaTutor>(`/api/cursos/${cursoId}/tutor`, post({ alumno_id: alumnoId, pregunta })),
-  tablero: (cursoId: string) => pedir<Tablero>(`/api/cursos/${cursoId}/tablero`),
+    pedir<Leccion>(`/api/lecciones/${id}`, "docente", { method: "PATCH", body: JSON.stringify(cambio) }),
+  tablero: (cursoId: string) => pedir<Tablero>(`/api/cursos/${cursoId}/tablero`, "docente"),
+
+  // Estudiante
+  entrarAlumno: (codigo: string, alias: string, pin: string) =>
+    pedir<{ token: string; alumno_id: string; alias: string; curso_id: string; curso: string }>(
+      "/api/entrar",
+      null,
+      post({ codigo, alias, pin }),
+    ),
+  yo: () => pedir<Alumno>("/api/alumno", "alumno"),
+  cursoAlumno: () => pedir<Curso>("/api/alumno/curso", "alumno"),
+  completar: (leccionId: string) => pedir<{ ok: boolean }>(`/api/alumno/lecciones/${leccionId}/completar`, "alumno", post()),
+  responder: (ejercicioId: string, respuesta: string) =>
+    pedir<Entrega>(`/api/alumno/ejercicios/${ejercicioId}/responder`, "alumno", post({ respuesta })),
+  preguntar: (pregunta: string) => pedir<PreguntaTutor>("/api/alumno/tutor", "alumno", post({ pregunta })),
 };
 
 export function haceCuanto(iso: string | null): string {
@@ -123,4 +204,10 @@ export function haceCuanto(iso: string | null): string {
   if (horas < 24) return `hace ${horas} h`;
   const dias = Math.round(horas / 24);
   return dias === 1 ? "ayer" : `hace ${dias} días`;
+}
+
+/** Link para que los estudiantes entren con el código ya cargado. */
+export function linkParaEstudiantes(codigo: string): string {
+  const base = typeof window === "undefined" ? "" : window.location.origin;
+  return `${base}/?codigo=${codigo}`;
 }

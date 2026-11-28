@@ -1,19 +1,16 @@
 "use client";
 
-import Link from "next/link";
-import { useParams } from "next/navigation";
+import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Markdown } from "@/components/Markdown";
-import { api, type Alumno, type Curso, type Ejercicio, type Entrega, type PreguntaTutor } from "@/lib/api";
+import { api, ErrorApi, sesiones, type Alumno, type Curso, type Ejercicio, type Entrega, type PreguntaTutor } from "@/lib/api";
 
 function BloqueEjercicio({
   ejercicio,
-  alumnoId,
   previa,
   onEntrega,
 }: {
   ejercicio: Ejercicio;
-  alumnoId: string;
   previa?: Entrega;
   onEntrega: () => void;
 }) {
@@ -25,7 +22,7 @@ function BloqueEjercicio({
     if (!respuesta) return;
     setEnviando(true);
     try {
-      const r = await api.responder(ejercicio.id, alumnoId, respuesta);
+      const r = await api.responder(ejercicio.id, respuesta);
       setResultado({ ...r, respuesta });
       onEntrega();
     } finally {
@@ -80,13 +77,9 @@ function BloqueEjercicio({
 }
 
 function Tutor({
-  cursoId,
-  alumnoId,
   historial,
   onIrALeccion,
 }: {
-  cursoId: string;
-  alumnoId: string;
   historial: PreguntaTutor[];
   onIrALeccion: (id: string) => void;
 }) {
@@ -106,7 +99,7 @@ function Tutor({
     setTexto("");
     setPensando(true);
     try {
-      const r = await api.preguntar(cursoId, alumnoId, pregunta);
+      const r = await api.preguntar(pregunta);
       setMensajes((m) => [...m, r]);
     } finally {
       setPensando(false);
@@ -172,27 +165,38 @@ function Tutor({
   );
 }
 
+// El estudiante entra desde el inicio con el código del curso; acá solo ve su curso y sus lecciones aprobadas.
 export default function Estudiante() {
-  const { id } = useParams<{ id: string }>();
+  const router = useRouter();
   const [alumno, setAlumno] = useState<Alumno | null>(null);
   const [curso, setCurso] = useState<Curso | null>(null);
   const [actual, setActual] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
-    const a = await api.alumno(id);
+    const [a, c] = await Promise.all([api.yo(), api.cursoAlumno()]);
     setAlumno(a);
-    const c = await api.curso(a.curso_id, "alumno");
     setCurso(c);
     return { a, c };
-  }, [id]);
+  }, []);
 
   useEffect(() => {
-    cargar().then(({ a, c }) => {
-      const lecciones = c.modulos.flatMap((m) => m.lecciones);
-      const siguiente = lecciones.find((l) => !a.completadas.includes(l.id)) ?? lecciones[0];
-      setActual(siguiente?.id ?? null);
-    });
-  }, [cargar]);
+    if (!sesiones.alumno()) {
+      router.replace("/");
+      return;
+    }
+    cargar()
+      .then(({ a, c }) => {
+        const lecciones = c.modulos.flatMap((m) => m.lecciones);
+        const siguiente = lecciones.find((l) => !a.completadas.includes(l.id)) ?? lecciones[0];
+        setActual(siguiente?.id ?? null);
+      })
+      .catch((e) => {
+        if (e instanceof ErrorApi && e.estado === 401) {
+          sesiones.salirAlumno();
+          router.replace("/");
+        }
+      });
+  }, [cargar, router]);
 
   if (!alumno || !curso) return <p className="text-stone-500">Cargando…</p>;
 
@@ -204,7 +208,7 @@ export default function Estudiante() {
 
   async function marcarVista() {
     if (!leccion || !alumno) return;
-    await api.completar(leccion.id, alumno.id);
+    await api.completar(leccion.id);
     await cargar();
     const proxima = lecciones[indice + 1];
     if (proxima) setActual(proxima.id);
@@ -214,10 +218,7 @@ export default function Estudiante() {
     <div className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div>
-          <Link href="/" className="text-sm text-marca hover:underline">
-            ← Inicio
-          </Link>
-          <h1 className="mt-1 text-2xl font-bold tracking-tight">{curso.nombre}</h1>
+          <h1 className="text-2xl font-bold tracking-tight">{curso.nombre}</h1>
           <p className="text-sm text-stone-600">
             {curso.institucion} · Hola, {alumno.alias}
           </p>
@@ -281,7 +282,6 @@ export default function Estudiante() {
                     <BloqueEjercicio
                       key={e.id}
                       ejercicio={e}
-                      alumnoId={alumno.id}
                       previa={alumno.entregas[e.id]}
                       onEntrega={() => {}}
                     />
@@ -304,8 +304,6 @@ export default function Estudiante() {
 
         <Tutor
           key={alumno.id}
-          cursoId={curso.id}
-          alumnoId={alumno.id}
           historial={alumno.preguntas}
           onIrALeccion={(lid) => setActual(lid)}
         />

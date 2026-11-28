@@ -1,0 +1,48 @@
+# Blueprint de Render: la API (Python) y la web (sitio estático).
+# Se crea desde el panel de Render con New > Blueprint, eligiendo este repositorio.
+# La clave de Claude y el PIN del docente se cargan en el panel cuando los pide (sync: false). Nunca acá.
+services:
+  - type: web
+    name: tiza-api
+    runtime: python
+    rootDir: api
+    region: virginia
+    # El plan gratis se duerme a los 15 minutos sin uso y tarda cerca de un minuto en despertar.
+    # Para la demo al profesor y el piloto, pasalo a 0.5c-512mb (USD 7 por mes), que no se duerme.
+    plan: free
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/salud
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: DATABASE_URL
+        sync: false
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: DOCENTE_PIN
+        sync: false
+      - key: SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        sync: false
+      - key: MODELO_GENERACION
+        value: claude-sonnet-5-5
+      - key: MODELO_TUTOR
+        value: claude-haiku-5-5
+      - key: INSTITUCION_DEMO
+        value: Universidad (demo)
+      - key: CODIGO_DEMO
+        value: DEMO26
+
+  - type: web
+    name: tiza-web
+    runtime: static
+    rootDir: web
+    buildCommand: npm ci && npm run build
+    staticPublishPath: out
+    envVars:
+      - key: NEXT_PUBLIC_API_URL
+        sync: false
+      - key: NEXT_PUBLIC_CODIGO_DEMO
+        value: DEMO26

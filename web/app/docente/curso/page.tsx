@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { useParams } from "next/navigation";
-import { useCallback, useEffect, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import { Suspense, useCallback, useEffect, useState } from "react";
 import { Markdown } from "@/components/Markdown";
-import { api, haceCuanto, type Curso, type Leccion, type Tablero } from "@/lib/api";
+import { api, haceCuanto, linkParaEstudiantes, type Curso, type Leccion, type Tablero } from "@/lib/api";
 
 function TarjetaLeccion({ leccion, onCambio }: { leccion: Leccion; onCambio: () => void }) {
   const [abierta, setAbierta] = useState(false);
@@ -207,22 +207,73 @@ function VistaTablero({ t }: { t: Tablero }) {
   );
 }
 
-export default function CursoDocente() {
-  const { id } = useParams<{ id: string }>();
+function CodigoDelCurso({ codigo }: { codigo: string }) {
+  const [copiado, setCopiado] = useState<string | null>(null);
+  const link = linkParaEstudiantes(codigo);
+  async function copiar(texto: string, cual: string) {
+    await navigator.clipboard.writeText(texto);
+    setCopiado(cual);
+    setTimeout(() => setCopiado(null), 2000);
+  }
+  return (
+    <div className="flex flex-wrap items-center justify-between gap-4 rounded-xl border border-stone-200 bg-white px-5 py-4 shadow-sm">
+      <div>
+        <p className="text-sm text-stone-600">Código para tus estudiantes</p>
+        <p className="font-mono text-2xl font-bold tracking-[0.2em]">{codigo}</p>
+        <p className="mt-1 text-xs text-stone-500">
+          Cada estudiante entra con el código, un alias y un PIN propio. No se piden datos personales.
+        </p>
+      </div>
+      <div className="flex flex-wrap gap-2">
+        <button
+          onClick={() => copiar(codigo, "codigo")}
+          className="rounded-lg border border-stone-300 px-3 py-1.5 text-sm font-semibold hover:bg-stone-50"
+        >
+          {copiado === "codigo" ? "¡Copiado!" : "Copiar código"}
+        </button>
+        <button
+          onClick={() => copiar(link, "link")}
+          className="rounded-lg bg-marca px-3 py-1.5 text-sm font-semibold text-white hover:opacity-90"
+        >
+          {copiado === "link" ? "¡Link copiado!" : "Copiar link para estudiantes"}
+        </button>
+      </div>
+    </div>
+  );
+}
+
+// La página se exporta estática: el id del curso viaja en la URL (?id=...).
+export default function Pagina() {
+  return (
+    <Suspense fallback={<p className="text-stone-500">Cargando…</p>}>
+      <CursoDocente />
+    </Suspense>
+  );
+}
+
+function CursoDocente() {
+  const parametros = useSearchParams();
+  const id = parametros.get("id") ?? "";
   const [curso, setCurso] = useState<Curso | null>(null);
   const [tablero, setTablero] = useState<Tablero | null>(null);
   const [pestana, setPestana] = useState<"recorrido" | "tablero">("recorrido");
+  const [error, setError] = useState<string | null>(null);
 
   const cargar = useCallback(async () => {
-    const [c, t] = await Promise.all([api.curso(id, "docente"), api.tablero(id)]);
-    setCurso(c);
-    setTablero(t);
+    try {
+      const [c, t] = await Promise.all([api.curso(id), api.tablero(id)]);
+      setCurso(c);
+      setTablero(t);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "No se pudo cargar el curso.");
+    }
   }, [id]);
 
   useEffect(() => {
     cargar();
   }, [cargar]);
 
+  if (error) return <p className="rounded-lg bg-red-50 p-4 text-red-700">{error}</p>;
   if (!curso || !tablero) return <p className="text-stone-500">Cargando…</p>;
   const pendientes = curso.lecciones_total - curso.lecciones_aprobadas;
 
@@ -230,7 +281,7 @@ export default function CursoDocente() {
     <div className="space-y-6">
       <div className="flex flex-wrap items-end justify-between gap-4">
         <div>
-          <Link href="/docente" className="text-sm text-marca hover:underline">
+          <Link href="/docente/" className="text-sm text-marca hover:underline">
             ← Mis cursos
           </Link>
           <h1 className="mt-1 text-2xl font-bold tracking-tight">{curso.nombre}</h1>
@@ -253,6 +304,15 @@ export default function CursoDocente() {
           ))}
         </div>
       </div>
+
+      {parametros.get("aviso") && curso.lecciones_aprobadas === 0 && (
+        <p className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
+          La IA no pudo armar el recorrido completo, así que quedó un borrador simple con las unidades del programa.
+          Podés editar cada lección o crear el curso de nuevo.
+        </p>
+      )}
+
+      {curso.codigo && <CodigoDelCurso codigo={curso.codigo} />}
 
       {pestana === "tablero" ? (
         <VistaTablero t={tablero} />

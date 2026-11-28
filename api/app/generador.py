@@ -3,12 +3,14 @@
 Todo lo generado queda como borrador: el docente lo revisa y lo aprueba antes de que lo vean los estudiantes.
 """
 
+import base64
 import json
 import re
 
 import anthropic
 
 from .config import Config
+from .programa import ProgramaIlegible
 
 EJERCICIO = {
     "type": "object",
@@ -58,66 +60,148 @@ ESQUEMA = {
 }
 
 
-async def generar(nombre: str, programa: str, cfg: Config) -> tuple[list[dict], str]:
-    """Devuelve (módulos, origen). origen = «ia» o «demo»."""
+async def generar(nombre: str, programa: str, cfg: Config, pdf: bytes | None = None) -> tuple[list[dict], str, str | None]:
+    """Devuelve (módulos, origen, aviso). origen = «ia» o «demo». aviso explica si la IA no pudo armarlo."""
     if cfg.ia_disponible:
         try:
-            return await _con_ia(nombre, programa, cfg), "ia"
-        except Exception:
-            pass
-    return _demo(programa), "demo"
+            return await _con_ia(nombre, programa, cfg, pdf), "ia", None
+        except Exception as e:  # el docente igual se lleva un borrador con las unidades
+            if len(programa.strip()) < 10:
+                raise ProgramaIlegible("No se pudo leer el programa. Pegá el texto.") from e
+            motivo = str(e) if isinstance(e, ProgramaIlegible) else "la IA no respondió bien"
+            return _demo(programa), "demo", f"No se pudo armar con IA ({motivo}). Quedó un borrador simple con las unidades del programa."
+    if len(programa.strip()) < 10:
+        raise ProgramaIlegible("El PDF no tiene texto (parece un escaneo). Pegá el texto del programa.")
+    return _demo(programa), "demo", None
 
 
-async def _con_ia(nombre: str, programa: str, cfg: Config) -> list[dict]:
-    pedido = (
-        f"Armá el recorrido de aprendizaje de la materia «{nombre}» a partir de este programa:\n\n"
-        f"<programa>\n{programa}\n</programa>\n\n"
-        "Reglas:\n"
-        "- Un módulo por unidad del programa (hasta 6), con un objetivo de una oración.\n"
-        "- 2 o 3 lecciones por módulo. Cada lección: 200 a 350 palabras en markdown, castellano rioplatense "
-        "neutro, con un ejemplo concreto; código en bloques si hace falta.\n"
-        "- Cada lección lleva 1 ejercicio de opción múltiple (4 opciones, «correcta» es el índice desde 0, "
-        "«criterio» vacío). La última lección de cada módulo suma 1 ejercicio abierto («opciones» vacío, "
-        "«correcta» = -1, «criterio» = qué tiene que tener una buena respuesta).\n"
-        "- No inventes datos que no se puedan verificar; si un tema del programa es ambiguo, cubrilo de forma "
-        "general."
-    )
+REGLAS = (
+    "Reglas:\n"
+    "- Un módulo por unidad del programa (hasta 6), con un objetivo de una oración.\n"
+    "- 2 o 3 lecciones por módulo. Cada lección: 200 a 350 palabras en markdown, castellano rioplatense "
+    "neutro, con un ejemplo concreto; código en bloques si hace falta.\n"
+    "- Cada lección lleva 1 ejercicio de opción múltiple (4 opciones, «correcta» es el índice desde 0, "
+    "«criterio» vacío). La última lección de cada módulo suma 1 ejercicio abierto («opciones» vacío, "
+    "«correcta» = -1, «criterio» = qué tiene que tener una buena respuesta).\n"
+    "- Ignorá la bibliografía, la evaluación, el cronograma y los datos administrativos del programa.\n"
+    "- No inventes datos que no se puedan verificar; si un tema del programa es ambiguo, cubrilo de forma "
+    "general."
+)
+
+
+async def _con_ia(nombre: str, programa: str, cfg: Config, pdf: bytes | None) -> list[dict]:
+    if pdf is not None and len(programa) < 300:
+        # PDF escaneado o sin texto: Claude lo lee como documento.
+        contenido: list[dict] | str = [
+            {"type": "document",
+             "source": {"type": "base64", "media_type": "application/pdf", "data": base64.b64encode(pdf).decode()}},
+            {"type": "text",
+             "text": f"Armá el recorrido de aprendizaje de la materia «{nombre}» a partir del programa del PDF.\n\n{REGLAS}"},
+        ]
+    else:
+        contenido = (
+            f"Armá el recorrido de aprendizaje de la materia «{nombre}» a partir de este programa:\n\n"
+            f"<programa>\n{programa}\n</programa>\n\n{REGLAS}"
+        )
     cliente = anthropic.AsyncAnthropic(api_key=cfg.anthropic_api_key)
     r = await cliente.messages.create(
         model=cfg.modelo_generacion,
         max_tokens=16000,
-        messages=[{"role": "user", "content": pedido}],
+        messages=[{"role": "user", "content": contenido}],
         extra_body={"output_config": {"format": {"type": "json_schema", "schema": ESQUEMA}}},
     )
+    if r.stop_reason == "max_tokens":
+        raise ProgramaIlegible("el programa es muy largo para armarlo de una vez: probá con las unidades solas")
     datos = json.loads("".join(b.text for b in r.content if b.type == "text"))
     for m in datos["modulos"]:
         for lec in m["lecciones"]:
             for e in lec["ejercicios"]:
                 if e["tipo"] == "abierta":
                     e["correcta"] = None
+    if not datos["modulos"]:
+        raise ProgramaIlegible("no encontró unidades en el programa")
     return datos["modulos"]
 
 
-UNIDAD = re.compile(r"^\s*(?:unidad|módulo|modulo|tema|clase)?\s*\d+\s*[.:)\-–]\s*(.+)$", re.I)
+# ---------- Sin IA: un borrador con las unidades del programa ----------
+
+ENCABEZADO = re.compile(
+    r"^(?:unidad|m[oó]dulo|tema|bloque|eje|cap[ií]tulo)\s*(?:n[°º.]?\s*)?(\d{1,2}|[ivx]{1,5})\b\s*[.:)\-–—]?\s*(.*)$",
+    re.I)
+NUMERADA = re.compile(r"^(\d{1,2})\s*[.)\-–—]\s+(.{4,})$")
+FUERA = re.compile(
+    r"^(bibliograf|evaluaci|criterios? de|cronograma|metodolog|modalidad|carga horaria|requisitos|correlativ|"
+    r"fundamentaci|objetivos?\b|propuesta did|r[ée]gimen|aprobaci|horarios?\b|equipo docente|docentes?\b)", re.I)
+VINETA = re.compile(r"^[-•*▪◦·]\s*")
+ROTULO = re.compile(r"^(contenidos?( m[ií]nimos)?|temas?)\s*:\s*", re.I)
+
+
+def _unidades(programa: str) -> list[tuple[str, list[str]]]:
+    """[(título, líneas de temas)] según los encabezados («Unidad 1», «Módulo II»…) o las líneas numeradas."""
+    lineas = [linea.strip() for linea in programa.splitlines() if linea.strip()]
+    for patron in (ENCABEZADO, NUMERADA):
+        unidades: list[list] = []
+        fuera = False
+        for linea in lineas:
+            m = patron.match(linea)
+            if m:
+                fuera = False
+                unidades.append([m.group(2).strip(" .:-–—"), []])
+            elif FUERA.match(linea):
+                fuera = True
+            elif unidades and not fuera:
+                if not unidades[-1][0]:  # el título vino en la línea siguiente al encabezado
+                    unidades[-1][0] = linea.rstrip(".")
+                else:
+                    unidades[-1][1].append(VINETA.sub("", linea))
+        if unidades:
+            return [(titulo, temas) for titulo, temas in unidades if titulo or temas]
+    # Sin encabezados: cada línea es una unidad, salvo las secciones administrativas.
+    salida, fuera = [], False
+    for linea in lineas:
+        if FUERA.match(linea):
+            fuera = True
+            continue
+        if not fuera and len(linea) > 3:
+            salida.append((VINETA.sub("", linea).rstrip("."), []))
+    return salida
+
+
+def _temas(titulo: str, lineas: list[str]) -> tuple[str, list[str]]:
+    """Título corto de la unidad y hasta 3 temas para las lecciones."""
+    oraciones = re.compile(r"\s*[.;•]\s+|\s*[.;]\s*$")
+    if len(lineas) >= 2:  # una línea o viñeta por tema
+        temas = [p for linea in lineas for p in oraciones.split(ROTULO.sub("", linea)) if p.strip()]
+    else:
+        if lineas:
+            texto = ROTULO.sub("", lineas[0])
+        elif ":" in titulo:  # «Qué es la IA generativa: usos y límites»
+            titulo, texto = titulo.split(":", 1)
+        elif "," in titulo:  # «Escribir buenos pedidos, ejemplos»
+            titulo, texto = titulo.split(",", 1)
+        else:
+            texto = ""
+        temas = [p for p in oraciones.split(texto) if p.strip()]
+        if len(temas) < 2:
+            temas = re.split(r",\s*", texto)
+    temas = [p.strip(" .,:;-–—") for p in temas if len(p.strip(" .,:;-–—")) > 3]
+    titulo = re.split(r"[,;:]", titulo)[0].strip() or titulo
+    return titulo[:80], temas[:3]
+
+
+def _mayuscula(texto: str) -> str:
+    return texto[:1].upper() + texto[1:]
 
 
 def _demo(programa: str) -> list[dict]:
-    """Sin IA: un módulo por cada unidad del programa, con lecciones de borrador para completar."""
-    unidades = []
-    for linea in programa.splitlines():
-        m = UNIDAD.match(linea)
-        texto = (m.group(1) if m else linea.strip(" -•*")).strip()
-        if len(texto) > 3:
-            unidades.append(texto.rstrip("."))
-    unidades = unidades[:6] or ["Introducción a la materia"]
+    unidades = _unidades(programa)[:6] or [("Introducción a la materia", [])]
     modulos = []
-    for u in unidades:
-        temas = [t.strip() for t in re.split(r"[,;:]", u) if len(t.strip()) > 3]
-        titulo = temas[0][:80] if temas else u[:80]
+    for titulo_unidad, lineas in unidades:
+        titulo, temas = _temas(titulo_unidad, lineas)
         lecciones = []
-        for i, tema in enumerate((temas[1:] or [titulo])[:3], start=1):
+        for tema in temas or [titulo]:
             lecciones.append({
-                "titulo": tema[:1].upper() + tema[1:],
+                "titulo": _mayuscula(tema[:100]),
                 "minutos": 10,
                 "contenido": (
                     f"**Borrador generado sin IA.** Esta lección va a explicar *{tema}* con un ejemplo concreto.\n\n"
@@ -132,6 +216,6 @@ def _demo(programa: str) -> list[dict]:
                     "criterio": "",
                 }],
             })
-        modulos.append({"titulo": titulo[:1].upper() + titulo[1:], "objetivo": f"Entender {u[:1].lower() + u[1:]}.",
+        modulos.append({"titulo": _mayuscula(titulo), "objetivo": f"Entender {titulo[:1].lower() + titulo[1:]}.",
                         "lecciones": lecciones})
     return modulos

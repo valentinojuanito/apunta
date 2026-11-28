@@ -324,6 +324,7 @@ def sembrar_si_vacio() -> None:
         if s.scalar(select(func.count()).select_from(Curso)):
             return
         curso = crear_curso(s, "Ciencia de datos", config().institucion_demo, PROGRAMA, CURSO, "demo", True)
+        curso.codigo = config().codigo_demo
         lecciones = [lec for m in curso.modulos for lec in m.lecciones]
         hoy = ahora()
         alumnos = []

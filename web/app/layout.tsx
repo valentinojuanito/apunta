@@ -1,11 +1,15 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import Link from "next/link";
+import { Sesion } from "@/components/Sesion";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Tiza · Recorridos de aprendizaje con IA",
   description: "Cada materia con su recorrido, ejercicios y un tutor que responde solo con el material aprobado.",
+  robots: { index: false, follow: false },
 };
+
+export const viewport: Viewport = { width: "device-width", initialScale: 1, themeColor: "#14281d" };
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
@@ -16,14 +20,7 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
             <Link href="/" className="text-xl font-extrabold tracking-tight">
               Tiza
             </Link>
-            <nav className="flex gap-4 text-sm text-green-100/80">
-              <Link href="/docente" className="hover:text-white">
-                Docente
-              </Link>
-              <Link href="/" className="hover:text-white">
-                Estudiantes
-              </Link>
-            </nav>
+            <Sesion />
           </div>
         </header>
         <main className="mx-auto max-w-6xl px-4 py-6">{children}</main>

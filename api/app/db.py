@@ -3,10 +3,11 @@
 Privacidad desde el diseño: de cada estudiante se guarda solo un alias (sin nombre completo, foto ni email).
 """
 
+import secrets
 import uuid
 from datetime import datetime, timezone
 
-from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, create_engine
+from sqlalchemy import JSON, Boolean, DateTime, ForeignKey, Integer, String, Text, create_engine, inspect, text
 from sqlalchemy.orm import DeclarativeBase, Mapped, mapped_column, relationship, sessionmaker
 
 from .config import config
@@ -18,6 +19,14 @@ def ahora() -> datetime:
 
 def _id() -> str:
     return uuid.uuid4().hex[:12]
+
+
+# Sin letras ni números que se confunden (0 y O, 1 e I), para dictarlo en clase.
+ALFABETO_CODIGO = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789"
+
+
+def nuevo_codigo() -> str:
+    return "".join(secrets.choice(ALFABETO_CODIGO) for _ in range(6))
 
 
 class Base(DeclarativeBase):
@@ -32,6 +41,8 @@ class Curso(Base):
     docente: Mapped[str] = mapped_column(String(120), default="Docente")
     programa: Mapped[str] = mapped_column(Text, default="")
     origen: Mapped[str] = mapped_column(String(20), default="manual")  # manual | ia | demo
+    # Código que el docente comparte con sus estudiantes para entrar al curso.
+    codigo: Mapped[str] = mapped_column(String(12), unique=True, index=True, default=nuevo_codigo)
     creado: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=ahora)
     modulos: Mapped[list["Modulo"]] = relationship(
         back_populates="curso", cascade="all, delete-orphan", order_by="Modulo.orden")
@@ -82,6 +93,8 @@ class Alumno(Base):
     id: Mapped[str] = mapped_column(String(32), primary_key=True, default=_id)
     curso_id: Mapped[str] = mapped_column(ForeignKey("cursos.id"))
     alias: Mapped[str] = mapped_column(String(60))
+    # PIN que elige el estudiante para volver a entrar desde otro dispositivo (guardado con hash).
+    pin_hash: Mapped[str | None] = mapped_column(String(200), nullable=True)
     curso: Mapped[Curso] = relationship(back_populates="alumnos")
 
 
@@ -119,13 +132,34 @@ class Pregunta(Base):
 _Session = None
 
 
+def _url(url: str) -> str:
+    """Neon y Render dan URLs postgres://; SQLAlchemy con psycopg 3 necesita postgresql+psycopg://."""
+    for prefijo in ("postgres://", "postgresql://"):
+        if url.startswith(prefijo):
+            return "postgresql+psycopg://" + url[len(prefijo):]
+    return url
+
+
+def _migrar(motor) -> None:
+    """Agrega las columnas nuevas a una base creada con una versión anterior."""
+    cols = {t: {c["name"] for c in inspect(motor).get_columns(t)} for t in ("cursos", "alumnos")}
+    with motor.begin() as con:
+        if "codigo" not in cols["cursos"]:
+            con.execute(text("ALTER TABLE cursos ADD COLUMN codigo VARCHAR(12)"))
+            for (curso_id,) in con.execute(text("SELECT id FROM cursos")).all():
+                con.execute(text("UPDATE cursos SET codigo = :c WHERE id = :i"), {"c": nuevo_codigo(), "i": curso_id})
+        if "pin_hash" not in cols["alumnos"]:
+            con.execute(text("ALTER TABLE alumnos ADD COLUMN pin_hash VARCHAR(200)"))
+
+
 def iniciar(url: str | None = None, sembrar: bool = True) -> None:
     global _Session
-    url = url or config().database_url
-    kwargs = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {}
+    url = _url(url or config().database_url)
+    kwargs = {"connect_args": {"check_same_thread": False}} if url.startswith("sqlite") else {"pool_pre_ping": True}
     motor = create_engine(url, **kwargs)
     _Session = sessionmaker(bind=motor, expire_on_commit=False)
     Base.metadata.create_all(motor)
+    _migrar(motor)
     if sembrar:
         from .semilla import sembrar_si_vacio
 

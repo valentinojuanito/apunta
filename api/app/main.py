@@ -1,19 +1,42 @@
-"""API de Tiza: recorridos de aprendizaje con IA, aprobados por el docente."""
+"""API de Tiza: recorridos de aprendizaje con IA, aprobados por el docente.
+
+Acceso separado: las rutas del docente piden su PIN (DOCENTE_PIN) y las de cada estudiante, el token que
+recibe al entrar con el código del curso. Un estudiante solo ve lecciones aprobadas de su propio curso.
+"""
 
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import Depends, FastAPI, File, Form, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from sqlalchemy import select
+from sqlalchemy import func, select
 
 from . import db
 from .config import config
 from .correccion import corregir_abierta, corregir_opcion
 from .db import Alumno, Avance, Curso, Ejercicio, Entrega, Leccion, Pregunta, sesion
 from .generador import generar
+from .programa import ProgramaIlegible, limpiar, texto_de_pdf
+from .seguridad import (
+    DIAS_ALUMNO,
+    DIAS_DOCENTE,
+    firmar,
+    hash_pin,
+    huella_pin,
+    intentos_alumno,
+    intentos_docente,
+    ip_de,
+    normalizar_alias,
+    normalizar_codigo,
+    pin_docente_ok,
+    pin_ok,
+    solo_alumno,
+    solo_docente,
+)
 from .semilla import crear_curso
 from .tutor import material, responder
+
+MAX_PDF = 10 * 1024 * 1024
 
 
 @asynccontextmanager
@@ -22,8 +45,10 @@ async def ciclo(app: FastAPI):
     yield
 
 
-app = FastAPI(title="Tiza API", version="0.1.0", lifespan=ciclo)
+app = FastAPI(title="Tiza API", version="0.2.0", lifespan=ciclo)
 app.add_middleware(CORSMiddleware, allow_origins=config().cors_origins, allow_methods=["*"], allow_headers=["*"])
+
+docente = [Depends(solo_docente)]
 
 
 # ---------- Esquemas ----------
@@ -41,52 +66,55 @@ class CambioLeccion(BaseModel):
     aprobada: bool | None = None
 
 
-class NuevoAlumno(BaseModel):
-    alias: str = Field(min_length=2, max_length=60)
+class EntradaDocente(BaseModel):
+    pin: str = Field(min_length=1, max_length=100)
 
 
-class AlumnoRef(BaseModel):
-    alumno_id: str
+class EntradaAlumno(BaseModel):
+    codigo: str = Field(min_length=4, max_length=20)
+    alias: str = Field(min_length=2, max_length=40)
+    pin: str = Field(pattern=r"^\d{4,8}$")
 
 
-class RespuestaEjercicio(BaseModel):
-    alumno_id: str
+class Respuesta(BaseModel):
     respuesta: str = Field(min_length=1, max_length=5000)
 
 
 class PreguntaTutor(BaseModel):
-    alumno_id: str
     pregunta: str = Field(min_length=2, max_length=1000)
 
 
 # ---------- Serialización ----------
 
 def curso_dict(c: Curso, vista: str = "docente") -> dict:
-    docente = vista == "docente"
+    docente_ = vista == "docente"
     modulos = []
     for m in c.modulos:
         lecciones = []
         for lec in m.lecciones:
-            if not docente and not lec.aprobada:
+            if not docente_ and not lec.aprobada:
                 continue
             ejercicios = []
             for e in lec.ejercicios:
                 ej = {"id": e.id, "tipo": e.tipo, "enunciado": e.enunciado, "opciones": e.opciones}
-                if docente:
+                if docente_:
                     ej.update({"correcta": e.correcta, "criterio": e.criterio})
                 ejercicios.append(ej)
             lecciones.append({"id": lec.id, "orden": lec.orden, "titulo": lec.titulo, "contenido": lec.contenido,
                               "minutos": lec.minutos, "aprobada": lec.aprobada, "ejercicios": ejercicios})
-        if lecciones or docente:
+        if lecciones or docente_:
             modulos.append({"id": m.id, "orden": m.orden, "titulo": m.titulo, "objetivo": m.objetivo,
                             "lecciones": lecciones})
     todas = [lec for m in c.modulos for lec in m.lecciones]
-    return {
+    datos = {
         "id": c.id, "nombre": c.nombre, "institucion": c.institucion, "docente": c.docente, "origen": c.origen,
-        "programa": c.programa if docente else None, "modulos": modulos,
+        "programa": c.programa if docente_ else None, "modulos": modulos,
         "lecciones_total": len(todas), "lecciones_aprobadas": sum(1 for lec in todas if lec.aprobada),
         "alumnos": len(c.alumnos),
     }
+    if docente_:
+        datos["codigo"] = c.codigo
+    return datos
 
 
 def pregunta_dict(p: Pregunta) -> dict:
@@ -101,46 +129,124 @@ def _curso(s, curso_id: str) -> Curso:
     return c
 
 
-def _alumno(s, alumno_id: str) -> Alumno:
-    a = s.get(Alumno, alumno_id)
-    if a is None:
-        raise HTTPException(404, "No existe ese estudiante")
-    return a
+def _leccion_del_alumno(s, leccion_id: str, yo: dict) -> Leccion:
+    """Una lección aprobada del curso del estudiante. Las demás no existen para él."""
+    lec = s.get(Leccion, leccion_id)
+    if lec is None or not lec.aprobada or lec.modulo.curso_id != yo["curso_id"]:
+        raise HTTPException(404, "No existe esa lección")
+    return lec
 
 
-# ---------- Rutas ----------
+# ---------- Públicas ----------
 
 @app.get("/api/salud")
 def salud() -> dict:
     cfg = config()
-    return {"ok": True, "modo": "real" if cfg.ia_disponible else "demo"}
+    return {"ok": True, "modo": "real" if cfg.ia_disponible else "demo", "pide_pin": bool(cfg.docente_pin)}
 
 
-@app.get("/api/cursos")
+@app.post("/api/docente/entrar")
+def entrar_docente(datos: EntradaDocente, request: Request) -> dict:
+    ip = ip_de(request)
+    intentos_docente.revisar(ip)
+    pin = config().docente_pin
+    if pin and not pin_docente_ok(datos.pin, pin):
+        intentos_docente.fallo(ip)
+        raise HTTPException(401, "PIN incorrecto.")
+    return {"token": firmar({"rol": "docente", "v": huella_pin(pin)}, DIAS_DOCENTE)}
+
+
+@app.post("/api/entrar")
+def entrar_alumno(datos: EntradaAlumno, request: Request) -> dict:
+    """Primera vez: crea al estudiante con su alias y su PIN. Después: vuelve a entrar con los mismos."""
+    ip = ip_de(request)
+    intentos_alumno.revisar(ip)
+    alias = normalizar_alias(datos.alias)
+    if len(alias) < 2:
+        raise HTTPException(422, "Elegí un alias de al menos 2 letras.")
+    with sesion() as s:
+        curso = s.scalar(select(Curso).where(Curso.codigo == normalizar_codigo(datos.codigo)))
+        if curso is None:
+            intentos_alumno.fallo(ip)
+            raise HTTPException(404, "No hay un curso con ese código. Revisalo con tu docente.")
+        existente = s.scalar(select(Alumno).where(
+            Alumno.curso_id == curso.id, func.lower(Alumno.alias) == alias.lower()))
+        if existente is not None:
+            if existente.pin_hash is None:
+                raise HTTPException(409, "Ese alias ya está en uso en el curso. Elegí otro.")
+            if not pin_ok(datos.pin, existente.pin_hash):
+                intentos_alumno.fallo(ip)
+                raise HTTPException(401, "Ese alias ya existe en el curso y el PIN no coincide. Si no sos vos, "
+                                         "elegí otro alias.")
+            alumno = existente
+        else:
+            alumno = Alumno(curso_id=curso.id, alias=alias, pin_hash=hash_pin(datos.pin))
+            s.add(alumno)
+            s.commit()
+        token = firmar({"rol": "alumno", "alumno_id": alumno.id, "curso_id": curso.id}, DIAS_ALUMNO)
+        return {"token": token, "alumno_id": alumno.id, "alias": alumno.alias, "curso_id": curso.id,
+                "curso": curso.nombre}
+
+
+# ---------- Docente ----------
+
+@app.get("/api/docente/acceso", dependencies=docente)
+def acceso_docente() -> dict:
+    return {"ok": True}
+
+
+@app.get("/api/cursos", dependencies=docente)
 def listar_cursos() -> list[dict]:
     with sesion() as s:
         cursos = s.scalars(select(Curso).order_by(Curso.creado)).all()
         return [{k: v for k, v in curso_dict(c).items() if k not in ("modulos", "programa")} for c in cursos]
 
 
-@app.post("/api/cursos", status_code=201)
-async def crear(nuevo: NuevoCurso) -> dict:
-    """Crea el curso y arma el recorrido a partir del programa. Todo queda en borrador."""
-    modulos, origen = await generar(nuevo.nombre, nuevo.programa, config())
+async def _crear_curso(nombre: str, institucion: str, docente_: str, programa: str, pdf: bytes | None) -> dict:
+    try:
+        modulos, origen, aviso = await generar(nombre, programa, config(), pdf)
+    except ProgramaIlegible as e:
+        raise HTTPException(422, str(e)) from e
     with sesion() as s:
-        c = crear_curso(s, nuevo.nombre, nuevo.institucion, nuevo.programa, modulos, origen, aprobadas=False)
-        c.docente = nuevo.docente
+        c = crear_curso(s, nombre, institucion, programa, modulos, origen, aprobadas=False)
+        c.docente = docente_ or "Docente"
         s.commit()
-        return curso_dict(c)
+        return {**curso_dict(c), "aviso": aviso}
 
 
-@app.get("/api/cursos/{curso_id}")
-def ver_curso(curso_id: str, vista: str = Query("docente", pattern="^(docente|alumno)$")) -> dict:
+@app.post("/api/cursos", status_code=201, dependencies=docente)
+async def crear(nuevo: NuevoCurso) -> dict:
+    """Crea el curso y arma el recorrido a partir del programa pegado. Todo queda en borrador."""
+    return await _crear_curso(nuevo.nombre, nuevo.institucion, nuevo.docente, limpiar(nuevo.programa), None)
+
+
+@app.post("/api/cursos/pdf", status_code=201, dependencies=docente)
+async def crear_desde_pdf(
+    nombre: str = Form(min_length=2, max_length=120),
+    institucion: str = Form(min_length=2, max_length=120),
+    docente_: str = Form(default="Docente", max_length=120, alias="docente"),
+    archivo: UploadFile = File(...),
+) -> dict:
+    """Igual que el anterior, con el programa en PDF."""
+    datos = await archivo.read(MAX_PDF + 1)
+    if len(datos) > MAX_PDF:
+        raise HTTPException(413, "El PDF pesa más de 10 MB. Probá exportarlo de nuevo o pegá el texto.")
+    if not datos.startswith(b"%PDF"):
+        raise HTTPException(422, "El archivo no es un PDF.")
+    try:
+        texto = texto_de_pdf(datos)
+    except ProgramaIlegible as e:
+        raise HTTPException(422, str(e)) from e
+    return await _crear_curso(nombre, institucion, docente_, texto, datos)
+
+
+@app.get("/api/cursos/{curso_id}", dependencies=docente)
+def ver_curso(curso_id: str) -> dict:
     with sesion() as s:
-        return curso_dict(_curso(s, curso_id), vista)
+        return curso_dict(_curso(s, curso_id))
 
 
-@app.post("/api/cursos/{curso_id}/aprobar-todo")
+@app.post("/api/cursos/{curso_id}/aprobar-todo", dependencies=docente)
 def aprobar_todo(curso_id: str) -> dict:
     with sesion() as s:
         c = _curso(s, curso_id)
@@ -151,7 +257,7 @@ def aprobar_todo(curso_id: str) -> dict:
         return curso_dict(c)
 
 
-@app.patch("/api/lecciones/{leccion_id}")
+@app.patch("/api/lecciones/{leccion_id}", dependencies=docente)
 def cambiar_leccion(leccion_id: str, cambio: CambioLeccion) -> dict:
     with sesion() as s:
         lec = s.get(Leccion, leccion_id)
@@ -163,92 +269,13 @@ def cambiar_leccion(leccion_id: str, cambio: CambioLeccion) -> dict:
         return {"id": lec.id, "titulo": lec.titulo, "contenido": lec.contenido, "aprobada": lec.aprobada}
 
 
-@app.get("/api/cursos/{curso_id}/alumnos")
+@app.get("/api/cursos/{curso_id}/alumnos", dependencies=docente)
 def listar_alumnos(curso_id: str) -> list[dict]:
     with sesion() as s:
         return [{"id": a.id, "alias": a.alias} for a in _curso(s, curso_id).alumnos]
 
 
-@app.post("/api/cursos/{curso_id}/alumnos", status_code=201)
-def sumar_alumno(curso_id: str, nuevo: NuevoAlumno) -> dict:
-    with sesion() as s:
-        _curso(s, curso_id)
-        a = Alumno(curso_id=curso_id, alias=nuevo.alias.strip())
-        s.add(a)
-        s.commit()
-        return {"id": a.id, "alias": a.alias}
-
-
-@app.get("/api/alumnos/{alumno_id}")
-def ver_alumno(alumno_id: str) -> dict:
-    with sesion() as s:
-        a = _alumno(s, alumno_id)
-        avances = s.scalars(select(Avance).where(Avance.alumno_id == alumno_id)).all()
-        entregas = s.scalars(select(Entrega).where(Entrega.alumno_id == alumno_id).order_by(Entrega.fecha)).all()
-        preguntas = s.scalars(
-            select(Pregunta).where(Pregunta.alumno_id == alumno_id).order_by(Pregunta.fecha)).all()
-        return {
-            "id": a.id, "alias": a.alias, "curso_id": a.curso_id,
-            "completadas": sorted({x.leccion_id for x in avances}),
-            # la última entrega de cada ejercicio
-            "entregas": {e.ejercicio_id: {"respuesta": e.respuesta, "puntaje": e.puntaje,
-                                          "devolucion": e.devolucion} for e in entregas},
-            "preguntas": [pregunta_dict(p) for p in preguntas],
-        }
-
-
-@app.post("/api/lecciones/{leccion_id}/completar")
-def completar(leccion_id: str, ref: AlumnoRef) -> dict:
-    with sesion() as s:
-        _alumno(s, ref.alumno_id)
-        if s.get(Leccion, leccion_id) is None:
-            raise HTTPException(404, "No existe esa lección")
-        ya = s.scalar(select(Avance).where(Avance.alumno_id == ref.alumno_id, Avance.leccion_id == leccion_id))
-        if ya is None:
-            s.add(Avance(alumno_id=ref.alumno_id, leccion_id=leccion_id))
-            s.commit()
-        return {"ok": True}
-
-
-@app.post("/api/ejercicios/{ejercicio_id}/responder")
-async def responder_ejercicio(ejercicio_id: str, r: RespuestaEjercicio) -> dict:
-    with sesion() as s:
-        _alumno(s, r.alumno_id)
-        e = s.get(Ejercicio, ejercicio_id)
-        if e is None:
-            raise HTTPException(404, "No existe ese ejercicio")
-        tipo, correcta, enunciado, criterio = e.tipo, e.correcta, e.enunciado, e.criterio
-    if tipo == "opcion":
-        puntaje, devolucion = corregir_opcion(correcta, r.respuesta)
-    else:
-        puntaje, devolucion = await corregir_abierta(enunciado, criterio, r.respuesta, config())
-    with sesion() as s:
-        s.add(Entrega(alumno_id=r.alumno_id, ejercicio_id=ejercicio_id, respuesta=r.respuesta, puntaje=puntaje,
-                      devolucion=devolucion))
-        s.commit()
-    return {"puntaje": puntaje, "devolucion": devolucion}
-
-
-@app.post("/api/cursos/{curso_id}/tutor")
-async def tutor(curso_id: str, p: PreguntaTutor) -> dict:
-    with sesion() as s:
-        c = _curso(s, curso_id)
-        a = _alumno(s, p.alumno_id)
-        if a.curso_id != curso_id:
-            raise HTTPException(403, "El estudiante no es de este curso")
-        lecciones = [{"id": lec.id, "titulo": lec.titulo, "contenido": lec.contenido}
-                     for m in c.modulos for lec in m.lecciones if lec.aprobada]
-        nombre = c.nombre
-    resultado = await responder(p.pregunta, nombre, material(lecciones), config())
-    with sesion() as s:
-        preg = Pregunta(alumno_id=p.alumno_id, curso_id=curso_id, texto=p.pregunta, respuesta=resultado["respuesta"],
-                        fuentes=resultado["fuentes"], en_tema=resultado["en_tema"])
-        s.add(preg)
-        s.commit()
-        return pregunta_dict(preg)
-
-
-@app.get("/api/cursos/{curso_id}/tablero")
+@app.get("/api/cursos/{curso_id}/tablero", dependencies=docente)
 def tablero(curso_id: str) -> dict:
     """Lo que ve el docente: avance de cada estudiante, lecciones más consultadas y preguntas fuera del material."""
     with sesion() as s:
@@ -277,7 +304,7 @@ def tablero(curso_id: str) -> dict:
                 consultas[f["titulo"]] = consultas.get(f["titulo"], 0) + 1
         return {
             "curso": {"id": c.id, "nombre": c.nombre, "institucion": c.institucion,
-                      "lecciones_aprobadas": len(aprobadas)},
+                      "lecciones_aprobadas": len(aprobadas), "codigo": c.codigo},
             "alumnos": sorted(filas, key=lambda f: f["avance"], reverse=True),
             "mas_consultadas": [{"titulo": t, "veces": n}
                                 for t, n in sorted(consultas.items(), key=lambda x: x[1], reverse=True)[:5]],
@@ -286,3 +313,76 @@ def tablero(curso_id: str) -> dict:
             "recientes": [{"alias": alias.get(p.alumno_id, "?"), "texto": p.texto, "fecha": p.fecha.isoformat()}
                           for p in preguntas if p.en_tema][:10],
         }
+
+
+# ---------- Estudiante (solo su curso) ----------
+
+@app.get("/api/alumno")
+def yo(yo: dict = Depends(solo_alumno)) -> dict:
+    with sesion() as s:
+        a = s.get(Alumno, yo["alumno_id"])
+        if a is None:
+            raise HTTPException(401, "Entrá con el código del curso.")
+        avances = s.scalars(select(Avance).where(Avance.alumno_id == a.id)).all()
+        entregas = s.scalars(select(Entrega).where(Entrega.alumno_id == a.id).order_by(Entrega.fecha)).all()
+        preguntas = s.scalars(select(Pregunta).where(Pregunta.alumno_id == a.id).order_by(Pregunta.fecha)).all()
+        return {
+            "id": a.id, "alias": a.alias, "curso_id": a.curso_id,
+            "completadas": sorted({x.leccion_id for x in avances}),
+            # la última entrega de cada ejercicio
+            "entregas": {e.ejercicio_id: {"respuesta": e.respuesta, "puntaje": e.puntaje,
+                                          "devolucion": e.devolucion} for e in entregas},
+            "preguntas": [pregunta_dict(p) for p in preguntas],
+        }
+
+
+@app.get("/api/alumno/curso")
+def curso_del_alumno(yo: dict = Depends(solo_alumno)) -> dict:
+    with sesion() as s:
+        return curso_dict(_curso(s, yo["curso_id"]), "alumno")
+
+
+@app.post("/api/alumno/lecciones/{leccion_id}/completar")
+def completar(leccion_id: str, yo: dict = Depends(solo_alumno)) -> dict:
+    with sesion() as s:
+        _leccion_del_alumno(s, leccion_id, yo)
+        ya = s.scalar(select(Avance).where(Avance.alumno_id == yo["alumno_id"], Avance.leccion_id == leccion_id))
+        if ya is None:
+            s.add(Avance(alumno_id=yo["alumno_id"], leccion_id=leccion_id))
+            s.commit()
+        return {"ok": True}
+
+
+@app.post("/api/alumno/ejercicios/{ejercicio_id}/responder")
+async def responder_ejercicio(ejercicio_id: str, r: Respuesta, yo: dict = Depends(solo_alumno)) -> dict:
+    with sesion() as s:
+        e = s.get(Ejercicio, ejercicio_id)
+        if e is None:
+            raise HTTPException(404, "No existe ese ejercicio")
+        _leccion_del_alumno(s, e.leccion_id, yo)
+        tipo, correcta, enunciado, criterio = e.tipo, e.correcta, e.enunciado, e.criterio
+    if tipo == "opcion":
+        puntaje, devolucion = corregir_opcion(correcta, r.respuesta)
+    else:
+        puntaje, devolucion = await corregir_abierta(enunciado, criterio, r.respuesta, config())
+    with sesion() as s:
+        s.add(Entrega(alumno_id=yo["alumno_id"], ejercicio_id=ejercicio_id, respuesta=r.respuesta, puntaje=puntaje,
+                      devolucion=devolucion))
+        s.commit()
+    return {"puntaje": puntaje, "devolucion": devolucion}
+
+
+@app.post("/api/alumno/tutor")
+async def tutor(p: PreguntaTutor, yo: dict = Depends(solo_alumno)) -> dict:
+    with sesion() as s:
+        c = _curso(s, yo["curso_id"])
+        lecciones = [{"id": lec.id, "titulo": lec.titulo, "contenido": lec.contenido}
+                     for m in c.modulos for lec in m.lecciones if lec.aprobada]
+        nombre = c.nombre
+    resultado = await responder(p.pregunta, nombre, material(lecciones), config())
+    with sesion() as s:
+        preg = Pregunta(alumno_id=yo["alumno_id"], curso_id=yo["curso_id"], texto=p.pregunta,
+                        respuesta=resultado["respuesta"], fuentes=resultado["fuentes"], en_tema=resultado["en_tema"])
+        s.add(preg)
+        s.commit()
+        return pregunta_dict(preg)
