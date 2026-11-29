@@ -47,9 +47,19 @@ Después de esto, cada push a `main` publica solo.
 | `NEXT_PUBLIC_API_URL` | Dirección de la API. Se graba al compilar. | `https://apunta-api.onrender.com` |
 | `NEXT_PUBLIC_CODIGO_DEMO` | Muestra en la portada "Para probar, usá el código DEMO26". Vaciala cuando arranque el piloto real. | `DEMO26` |
 
+## Cargar el borrador de Ciencia de datos (UADE)
+
+Ya está escrito en `api/cursos/ciencia-de-datos-uade.json` y se carga sin gastar IA. Desde `api/`, con la `DATABASE_URL` de Neon en `api/.env` y las presentaciones de las clases en una carpeta (cada archivo tiene que decir «Clase N» en el nombre; el cronograma y el trabajo práctico quedan afuera):
+
+```bash
+python scripts/cargar_curso.py --recorrido cursos/ciencia-de-datos-uade.json --carpeta-material "C:/Users/vos/Downloads/Ciencia de datos"
+```
+
+Queda todo en borrador, con el material de cada clase en su unidad. Si lo corrés dos veces, la segunda no carga nada. Las presentaciones son material del docente: no las publiques en otro lado y, si él no quiere usarlas, borralas desde el panel.
+
 ## Antes del piloto (25 de enero)
 
-- Creá el curso real desde el programa de la materia, revisalo y aprobalo.
+- Revisá con el docente el curso real (o crealo desde el programa de la materia) y aprobalo.
 - Vaciá `NEXT_PUBLIC_CODIGO_DEMO` en la web y volvé a publicarla, así los estudiantes no entran al curso de ejemplo por error.
 - Pasá a los estudiantes el link con el código del curso: el panel docente tiene el botón "Copiar link para estudiantes".
 

@@ -1,0 +1,1625 @@
+{
+ "nombre": "Ciencia de datos",
+ "institucion": "UADE",
+ "docente": "Santiago Martin",
+ "origen": "ia",
+ "programa": "Ciencia de datos (3.4.217), UADE.\nBorrador armado con IA a partir de las presentaciones de las clases del segundo cuatrimestre de 2026, para que el docente lo revise, lo edite y lo apruebe. No incluye el trabajo práctico obligatorio.\n\nUnidad 1. Del dato a la decisión (clase 1)\nUnidad 2. Data warehouse y modelo dimensional (clase 2)\nUnidad 3. Calidad y gobierno de datos (clase 3)\nUnidad 4. Minería de datos y análisis exploratorio (clases 4 y 5)\nUnidad 5. Árboles de decisión (clase 6)\nUnidad 6. Ensambles: Random Forest y boosting (clase 8)\nUnidad 7. Métricas de validación (clase 9)\nUnidad 8. Aprendizaje no supervisado (clase 10)\nUnidad 9. Feature engineering y validación (clase 11)\nUnidad 10. Modelos de regresión (clase 12)\nUnidad 11. Redes neuronales (clase 13)\nUnidad 12. Práctica integradora (clase 15)\n\nCada unidad tiene lecciones cortas con dos preguntas de repaso y cierra con una lección de actividades: preguntas de opción múltiple, de la más simple a la más compleja, y una consigna abierta con su criterio de corrección.\nDel cronograma falta material sobre tableros de control.",
+ "modulos": [
+  {
+   "titulo": "Del dato a la decisión",
+   "objetivo": "Entender qué hace la ciencia de datos, cómo se pasa del dato a la decisión y en qué se diferencia del BI.",
+   "clases": [
+    1
+   ],
+   "lecciones": [
+    {
+     "titulo": "Qué es la ciencia de datos",
+     "minutos": 12,
+     "contenido": "La **ciencia de datos** es un área interdisciplinaria que usa métodos científicos, algoritmos y sistemas para sacar conocimiento de los datos, tanto estructurados como no estructurados. No es solo programar ni solo hacer estadística: el objetivo es **tomar mejores decisiones**.\n\n**Los tres pilares (diagrama de Venn de Drew Conway)**\n\n- **Programación e informática:** manipular y procesar datos, muchas veces en grandes volúmenes.\n- **Matemática y estadística:** modelar, encontrar patrones y validar hipótesis.\n- **Conocimiento del negocio:** saber qué preguntar y si una respuesta sirve.\n\nSi falta un pilar, el trabajo cojea: sin estadística se sacan conclusiones del ruido; sin conocimiento del negocio se responde muy bien una pregunta que a nadie le importa.\n\n**Del dato a la sabiduría (pirámide DIKW)**\n\n| Nivel | Ejemplo en una heladería |\n|---|---|\n| Dato | 1.200, 950, 1.430 |\n| Información | Ventas diarias de la sucursal de City Bell en enero |\n| Conocimiento | Los días de más de 30 °C se vende un 40 % más |\n| Sabiduría | Reforzar stock y personal cuando se anuncia calor |\n\nCada nivel agrega contexto: el dato solo no dice nada; la sabiduría orienta una decisión.\n\n**Big Data: las 5 V**\n\n**Volumen** (cuántos datos), **velocidad** (con qué rapidez se generan y hay que procesarlos), **variedad** (formatos distintos), **veracidad** (calidad y confiabilidad) y **valor** (el beneficio que se obtiene, que es el objetivo de las otras cuatro).\n\n**Tipos de datos**\n\n- **Estructurados:** filas y columnas con un esquema fijo (tablas SQL, planillas).\n- **Semiestructurados:** sin esquema rígido, pero con etiquetas que los organizan (JSON, XML, logs).\n- **No estructurados:** texto libre, imágenes, audio y video. Son la mayor parte de los datos de una organización y los más difíciles de procesar.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "En la pirámide DIKW, «los días de más de 30 °C se vende un 40 % más» es…",
+       "opciones": [
+        "Un dato",
+        "Información",
+        "Conocimiento",
+        "Sabiduría"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Los pedidos de una app de delivery guardados en archivos JSON son datos…",
+       "opciones": [
+        "Estructurados",
+        "Semiestructurados",
+        "No estructurados",
+        "Transaccionales sin formato"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "BI, ciencia de datos y los cuatro tipos de análisis",
+     "minutos": 12,
+     "contenido": "**Business Intelligence (BI)** es el conjunto de estrategias, tecnologías y prácticas que convierten los datos de una empresa en información útil para decidir. El circuito típico:\n\n1. **Fuentes:** sistemas de gestión (ERP), de clientes (CRM) y bases transaccionales.\n2. **ETL o ELT:** extraer, transformar y cargar los datos.\n3. **Data warehouse:** un repositorio central con la historia ordenada.\n4. **Visualización:** tableros y reportes con indicadores (KPI).\n5. **Usuarios de negocio:** analistas, gerentes y directivos que deciden.\n\n**BI y ciencia de datos se complementan**\n\n| | BI | Ciencia de datos |\n|---|---|---|\n| Mira | El pasado y el presente | El futuro |\n| Pregunta | ¿Qué pasó? ¿Por qué? | ¿Qué va a pasar? ¿Qué conviene hacer? |\n| Herramientas | SQL, OLAP, Power BI, Tableau | Python, R, machine learning |\n\n**Los cuatro tipos de análisis**, en una cadena de farmacias con el protector solar:\n\n- **Descriptivo** (¿qué pasó?): ventas por sucursal en diciembre.\n- **Diagnóstico** (¿por qué pasó?): en una sucursal cayeron porque faltó stock dos semanas.\n- **Predictivo** (¿qué va a pasar?): demanda estimada de enero según el pronóstico de temperatura.\n- **Prescriptivo** (¿qué conviene hacer?): cuánto stock mandar a cada sucursal y qué promociones activar.\n\nDe descriptivo a prescriptivo crecen el valor y la complejidad. El BI tradicional cubre sobre todo los dos primeros; la ciencia de datos suma los otros dos.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Qué tipo de análisis responde «¿cuántas unidades vamos a vender la semana que viene?»?",
+       "opciones": [
+        "Descriptivo",
+        "Diagnóstico",
+        "Predictivo",
+        "Prescriptivo"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cuál de estas preguntas es típica del BI tradicional?",
+       "opciones": [
+        "¿Cuánto vendió cada sucursal el trimestre pasado?",
+        "¿Qué clientes se van a dar de baja el mes que viene?",
+        "¿Qué precio maximiza la ganancia de cada producto?",
+        "¿Qué producto conviene recomendarle a cada cliente?"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Actividades: Del dato a la decisión",
+     "minutos": 15,
+     "contenido": "Actividades de práctica de la unidad, de la más simple a la más compleja. Las de opción múltiple se corrigen al instante; en la abierta recibís una devolución según el criterio del docente.\n\n**Caso.** Una cadena de seis heladerías de La Plata registra cada venta en el sistema de caja, recibe reclamos por un formulario de texto libre, guarda las fotos que los encargados sacan de las vitrinas y anota la temperatura de cada día en una planilla.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "Las fotos de las vitrinas que sacan los encargados son datos…",
+       "opciones": [
+        "Estructurados",
+        "Semiestructurados",
+        "No estructurados",
+        "Agregados"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Qué V del Big Data se refiere a si los datos son confiables, completos y correctos?",
+       "opciones": [
+        "Volumen",
+        "Veracidad",
+        "Variedad",
+        "Velocidad"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "El gerente quiere saber por qué la sucursal de Gonnet vendió menos que el año pasado. ¿Qué tipo de análisis es?",
+       "opciones": [
+        "Prescriptivo",
+        "Predictivo",
+        "Descriptivo",
+        "Diagnóstico"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Un sistema propone cuántos kilos de cada gusto producir por sucursal según el pronóstico del tiempo, para vender sin tirar helado. ¿Qué tipo de análisis es?",
+       "opciones": [
+        "Prescriptivo",
+        "Descriptivo",
+        "Diagnóstico",
+        "Solo BI"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "abierta",
+       "enunciado": "Para la cadena de heladerías, escribí una pregunta de negocio para cada tipo de análisis (descriptivo, diagnóstico, predictivo y prescriptivo) y qué decisión concreta habilitaría cada una.",
+       "opciones": [],
+       "correcta": null,
+       "criterio": "Las cuatro preguntas corresponden al tipo de análisis indicado y usan datos del caso (ventas, reclamos, temperatura). Cada una es concreta y medible y nombra una decisión de negocio. La predictiva y la prescriptiva miran hacia adelante; la prescriptiva recomienda una acción."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "titulo": "Data warehouse y modelo dimensional",
+   "objetivo": "Diseñar un modelo estrella a partir de preguntas de negocio y consultarlo con OLAP.",
+   "clases": [
+    2
+   ],
+   "lecciones": [
+    {
+     "titulo": "Pipelines y data warehouse",
+     "minutos": 15,
+     "contenido": "Un **pipeline de datos** es un flujo automatizado que lleva los datos desde la fuente hasta un resultado útil. Tiene cuatro etapas: **ingesta** (de dónde vienen), **almacenamiento** (centralizado o distribuido, SQL o NoSQL), **procesamiento** y **reporte**.\n\n**Batch o streaming.** Un pipeline *batch* corre cada cierto tiempo (por ejemplo, todas las noches) y sirve para grandes volúmenes históricos. Uno de *streaming* procesa cada dato apenas se genera, como las transacciones con tarjeta o los sensores (Kafka, AWS Kinesis).\n\n**ETL o ELT**\n\n- **ETL** (extraer, transformar, cargar): transforma en un servidor intermedio antes de cargar. Conviene si la privacidad es crítica o el destino tiene poca capacidad de cómputo.\n- **ELT** (extraer, cargar, transformar): carga los datos crudos y los transforma dentro del destino (BigQuery, Snowflake). Es la tendencia actual.\n\nUn stack moderno combina ingesta, transformación (dbt) y orquestación (Airflow), o usa una plataforma integrada como AWS Glue o Microsoft Fabric.\n\n**Data warehouse**\n\nPara Ralph Kimball, un data warehouse es una copia de los datos transaccionales estructurada especialmente para consultar y analizar. Persigue tres objetivos: **integrar** fuentes distintas, guardar la **historia** y dar **soporte a las decisiones**.\n\nHay dos formas clásicas de construirlo:\n\n- **Top-down (Bill Inmon, 1992):** primero un warehouse empresarial completo y normalizado. Más consistente, pero más lento y caro.\n- **Bottom-up (Ralph Kimball, 1996):** se arranca por **data marts**, uno por proceso de negocio (ventas, inventario), con modelo dimensional, y se integran de a poco. Entrega valor antes y es el más usado hoy.\n\n**Más allá del warehouse**\n\n- **Data lake:** guarda datos crudos en su formato original, de cualquier tipo (tablas, JSON, imágenes, PDF).\n- **Lakehouse:** un lake con estructura, transacciones y gobierno (Delta Lake, Iceberg).\n- **Data mesh:** no es una tecnología sino una forma de organizarse: cada área del negocio es dueña de sus datos y los publica como un producto, con reglas comunes.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cuál es la diferencia principal entre ETL y ELT?",
+       "opciones": [
+        "ETL solo sirve para datos no estructurados",
+        "ELT no transforma los datos",
+        "ETL procesa en tiempo real y ELT por lotes",
+        "En ELT los datos se cargan crudos y se transforman dentro del destino"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Qué caracteriza al enfoque bottom-up de Kimball?",
+       "opciones": [
+        "Arranca con un warehouse empresarial normalizado",
+        "Guarda solo datos crudos en su formato original",
+        "Reparte la propiedad de los datos entre las áreas",
+        "Construye data marts por proceso de negocio y los integra de a poco"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Modelo estrella, copo de nieve y OLAP",
+     "minutos": 15,
+     "contenido": "El modelado dimensional organiza los datos en dos tipos de tablas:\n\n- **Tabla de hechos:** los eventos o métricas del negocio (ventas, visitas). Tiene claves foráneas a las dimensiones y **medidas numéricas**.\n- **Tablas de dimensiones:** el contexto de cada hecho (cliente, producto, fecha, sucursal). Son descriptivas y cambian poco.\n\n**Estrella o copo de nieve**\n\nEn el **modelo estrella**, la tabla de hechos está en el centro y cada dimensión se une directo a ella. Las dimensiones están desnormalizadas: las consultas son simples y rápidas, a cambio de repetir datos. En el **copo de nieve**, las dimensiones se normalizan en subdimensiones (producto → categoría → rubro): hay menos redundancia, pero más joins y consultas más difíciles.\n\n**Data Vault** es otra metodología (Dan Linstedt), pensada para muchas fuentes que cambian seguido y necesitan trazabilidad completa. Separa **hubs** (las entidades del negocio y su clave), **links** (las relaciones entre hubs) y **satélites** (los atributos descriptivos, versionados en el tiempo).\n\n**Los pasos de Kimball, en una librería**\n\n1. **Proceso de negocio:** las ventas en las sucursales.\n2. **Granularidad:** una fila por cada libro vendido en un ticket. Es la decisión más importante: define qué se puede preguntar después.\n3. **Dimensiones:** fecha, libro, sucursal y cliente, cada una con su clave primaria.\n4. **Medidas:** cantidad, precio unitario e importe.\n5. **Tabla de hechos:** las claves de las dimensiones más las medidas, sin atributos descriptivos.\n6. **Diagrama:** hechos al centro y dimensiones alrededor.\n\n**OLAP**\n\nLas bases transaccionales (**OLTP**) registran operaciones; **OLAP** analiza los datos desde varias perspectivas a la vez, como un cubo. Las operaciones básicas:\n\n- **Roll-up:** subir en la jerarquía y agregar (de día a mes, de mes a año).\n- **Drill-down:** bajar para ver más detalle (de provincia a ciudad).\n- **Slice:** fijar el valor de una dimensión (las ventas de 2026).\n- **Dice:** quedarse con un subcubo cruzando varias dimensiones (novelas, en City Bell, en el primer trimestre).\n\nSegún dónde viven los cubos hay **MOLAP** (cubos precalculados en una base multidimensional), **ROLAP** (consultas SQL dinámicas sobre una base relacional) y **HOLAP** (una mezcla de los dos).",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "En un modelo estrella de ventas, ¿qué va en la tabla de hechos?",
+       "opciones": [
+        "Las claves de las dimensiones y las medidas numéricas",
+        "El nombre y la dirección de cada cliente",
+        "Solo las fechas de cada venta",
+        "Las categorías y subcategorías de los productos"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Pasar de ver las ventas por año a verlas por mes es una operación de…",
+       "opciones": [
+        "Roll-up",
+        "Slice",
+        "Drill-down",
+        "Dice"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Actividades: Data warehouse y modelo dimensional",
+     "minutos": 20,
+     "contenido": "Actividades de práctica de la unidad, de la más simple a la más compleja. Las de opción múltiple se corrigen al instante; en la abierta recibís una devolución según el criterio del docente.\n\n**Caso.** Un gimnasio con cuatro sedes quiere analizar la asistencia: cuántas personas van por sede, día y franja horaria, qué clases se llenan y qué planes tienen más bajas. Cada vez que un socio entra, el molinete registra el socio, la sede, la fecha y la hora, y la clase reservada si la hay.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cuál es la granularidad más adecuada para la tabla de hechos si querés analizar franjas horarias?",
+       "opciones": [
+        "Una fila por socio y por mes",
+        "Una fila por sede y por día",
+        "Una fila por clase y por semana",
+        "Una fila por cada ingreso de un socio"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "En este modelo, ¿cuál de estas es una medida y no una dimensión?",
+       "opciones": [
+        "La sede",
+        "La cantidad de ingresos",
+        "El plan del socio",
+        "La franja horaria"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "El gimnasio quiere ver solo la sede Centro, solo las clases de spinning y solo marzo. ¿Qué operación OLAP es?",
+       "opciones": [
+        "Dice",
+        "Roll-up",
+        "Drill-down",
+        "Slice"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Si la dimensión Clase se normaliza en Clase → Disciplina → Tipo de actividad, el modelo pasa a ser…",
+       "opciones": [
+        "Un data lake",
+        "Un copo de nieve",
+        "Un Data Vault",
+        "Una tabla plana"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "abierta",
+       "enunciado": "Diseñá el modelo estrella de la asistencia del gimnasio: nombrá la tabla de hechos con su granularidad y sus medidas, y al menos tres dimensiones con algunos atributos de cada una. Explicá cómo responderías «¿qué franja horaria tiene más asistencia en cada sede?».",
+       "opciones": [],
+       "correcta": null,
+       "criterio": "Define una tabla de hechos con granularidad explícita (un ingreso por fila), claves a las dimensiones y al menos una medida numérica (cantidad de ingresos, minutos de permanencia). Propone al menos tres dimensiones pertinentes (fecha u hora con franja horaria, sede, socio o plan, clase) con atributos descriptivos. Responde la pregunta agregando la cantidad de ingresos por sede y franja horaria."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "titulo": "Calidad y gobierno de datos",
+   "objetivo": "Medir la calidad de los datos, elegir cómo tratar sus problemas y entender quién decide sobre ellos.",
+   "clases": [
+    3
+   ],
+   "lecciones": [
+    {
+     "titulo": "Calidad de datos: dimensiones y métricas",
+     "minutos": 12,
+     "contenido": "Para Wang y Strong (1996), datos de calidad son los que son **aptos para el uso** que les quiere dar quien los consume. La calidad depende del contexto: un dato suficiente para un reporte mensual puede no servir para facturar.\n\nConviene separar el **criterio** (qué se evalúa) de la **métrica** (la fórmula que devuelve un número y permite fijar un umbral). Las seis dimensiones de DAMA:\n\n| Dimensión | Pregunta | Métrica |\n|---|---|---|\n| Completitud | ¿Están todos los datos obligatorios? | completos / total × 100 |\n| Consistencia | ¿El dato coincide entre sistemas? | coincidencias / comparados × 100 |\n| Validez | ¿Respeta formato, tipo y rango? | válidos / total × 100 |\n| Unicidad | ¿Cada entidad aparece una sola vez? | 1 − duplicados / total |\n| Exactitud | ¿Refleja la realidad? | correctos / verificados × 100 |\n| Oportunidad | ¿Está al día cuando se lo necesita? | fecha de uso − fecha de carga |\n\n**Datos que dan problemas**\n\n- **No útiles:** se generan pero no sirven para nada (logs sin propósito analítico, campos que nadie completa).\n- **Sucios:** inválidos o incorrectos (teléfonos imposibles, direcciones mal escritas, valores fuera de rango).\n- **No estructurados sin preparar:** PDF sin metadatos, imágenes sin etiquetar.\n\n**Corregir o prevenir**\n\nLa gestión **reactiva** repara lo que ya está mal: eliminar duplicados, completar registros, normalizar direcciones. La **proactiva** evita que el error entre: reglas de validación en la carga, formatos estándar (fechas ISO), un catálogo con las definiciones y capacitación para quienes cargan datos. Hacen falta las dos, y el gobierno de datos las ordena.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "En un padrón de 500 clientes, 40 no tienen el email cargado y el email es obligatorio. ¿Cuál es la completitud del campo?",
+       "opciones": [
+        "8 %",
+        "92 %",
+        "40 %",
+        "460 %"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Exigir que la fecha se cargue siempre en formato AAAA-MM-DD es una acción de gestión…",
+       "opciones": [
+        "Proactiva",
+        "Reactiva",
+        "De exactitud",
+        "De oportunidad"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Faltantes, duplicados y atípicos",
+     "minutos": 12,
+     "contenido": "Tres problemas aparecen en casi todos los datasets. Para cada uno hay varias soluciones, de la más simple a la más costosa.\n\n**Valores faltantes**\n\n1. **Eliminar** el registro o la columna. Es razonable si falta muy poco (menos del 5 %) o si falta la variable objetivo.\n2. **Imputación simple:** completar con la media (si la distribución es simétrica), la mediana (si es asimétrica) o la moda (si es categórica). Es rápida, pero achica la variabilidad.\n3. **Imputación predictiva:** estimar el faltante con un modelo (KNN, regresión, árboles). Es más precisa y más costosa.\n\nAntes de imputar, preguntate **por qué falta** el dato: si falta al azar, imputar es seguro; si depende de algo que no medimos, cualquier relleno mete sesgo. Y documentá siempre qué imputaste y cómo.\n\n**Duplicados**\n\n- **Exactos:** la misma clave dos veces. Se resuelven con la clave y la fecha de carga: queda el registro más reciente.\n- **Lógicos:** la misma entidad cargada con diferencias («Juan Pérez» y «Juan Perez»). Se detectan con *fuzzy matching* (por ejemplo, la distancia de Levenshtein) y se consolidan en un **registro maestro** (*golden record*) que toma el mejor dato de cada uno.\n\nLa decisión previa es la **clave de negocio**: qué hace único a un cliente, un paciente o una reserva.\n\n**Valores atípicos**\n\nUn *outlier* se aleja mucho del resto. Primero hay que decidir si es un **error de carga** (se corrige) o un **caso real** valioso (se conserva). Si se trata:\n\n- **Recorte (trimming):** eliminar lo que queda fuera de un rango, por ejemplo de los percentiles 1 a 99.\n- **Winsorización:** reemplazar los extremos por el valor límite, sin borrar filas.\n- **Transformación logarítmica:** comprimir la escala para que los valores muy altos pesen menos.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "En una columna de ingresos muy asimétrica, con algunos valores muy altos, faltan pocos datos. Con imputación simple, ¿con qué conviene completarlos?",
+       "opciones": [
+        "Con la media",
+        "Con la mediana",
+        "Con la moda",
+        "Con cero"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "«María González» y «Maria Gonzalez» aparecen como dos clientas distintas con la misma dirección. Son…",
+       "opciones": [
+        "Un duplicado exacto que se resuelve con la clave primaria",
+        "Un valor atípico",
+        "Un duplicado lógico que se consolida en un registro maestro",
+        "Un problema de oportunidad"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Gobierno de datos y herramientas de decisión",
+     "minutos": 12,
+     "contenido": "El **gobierno de datos** es el ejercicio de autoridad, control y toma de decisiones compartida sobre los activos de datos (DAMA-DMBOK 2). En la práctica responde tres preguntas: **quién decide** sobre cada conjunto de datos, **bajo qué reglas** se usa y **cómo se verifica** que se cumplan. No es un proyecto de sistemas: es una función permanente del negocio.\n\n**Roles**\n\n- **Chief Data Officer (CDO):** define la estrategia de datos y responde ante la dirección.\n- **Data owner:** referente de negocio de un dominio (por ejemplo, clientes). Aprueba definiciones, autoriza accesos y asume el riesgo.\n- **Data steward:** cuida la calidad en el día a día: documenta, aplica estándares y resuelve incidencias.\n- **Data custodian:** perfil técnico que opera la infraestructura, los backups y los permisos.\n- **Data architect:** diseña modelos, estándares de integración y linaje.\n- **Comité de gobierno:** aprueba políticas, prioriza y arbitra conflictos entre áreas.\n\n**Componentes:** políticas y estándares, roles, procesos para detectar, corregir y prevenir problemas, y tecnología de soporte (herramientas de calidad, catálogo de datos y linaje). Entre los beneficios están mejores decisiones, menos costos por errores y el cumplimiento de normas como la **Ley 25.326 de Protección de Datos Personales** o el GDPR europeo.\n\nUn ejemplo en una universidad: una persona a cargo de la estrategia de datos y un steward por área (alumnos, docentes, finanzas); una sola definición de «alumno regular» en un diccionario de datos; el DNI validado como único al cargarlo; y un tablero que muestra los errores de calidad de cada semana.\n\n**¿Cómo se eligen las herramientas?**\n\nUna referencia muy usada es el **Cuadrante Mágico de Gartner**, que compara proveedores de plataformas de analítica y BI, y de ciencia de datos y machine learning. Ubica a cada uno según dos ejes: **completitud de visión** (innovación, estrategia, hacia dónde va) y **capacidad de ejecución** (calidad del producto, soporte, clientes). Así quedan cuatro grupos: **líderes**, **visionarios**, **retadores** y **jugadores de nicho**.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Quién cuida la calidad de los datos en el día a día: documenta, aplica estándares y resuelve incidencias?",
+       "opciones": [
+        "El data owner",
+        "El data custodian",
+        "El data steward",
+        "El comité de gobierno"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "En el Cuadrante Mágico de Gartner, un proveedor con mucha innovación pero que todavía no ejecuta tan bien en el mercado está entre los…",
+       "opciones": [
+        "Líderes",
+        "Retadores",
+        "Jugadores de nicho",
+        "Visionarios"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Actividades: Calidad y gobierno de datos",
+     "minutos": 20,
+     "contenido": "Actividades de práctica de la unidad, de la más simple a la más compleja. Las de opción múltiple se corrigen al instante; en la abierta recibís una devolución según el criterio del docente.\n\n**Caso.** Un club de barrio exporta su padrón de socios y encuentra esto:\n\n| id | Socio | DNI | Alta | Cuota |\n|---|---|---|---|---|\n| 1 | Lucía Romero | 30111222 | 2025-03-02 | 18000 |\n| 2 | Lucia Romero | 30111222 | 2025-03-02 | 18000 |\n| 3 | Martín Gil | | 2025-04-10 | 9000 |\n| 4 | Sofía Paz | 28999888 | 10/05/2025 | 18000 |\n| 5 | Juan Díaz | 31555444 | 2025-05-20 | 180000 |\n\nLa cuota de un socio activo es de $18.000 y la de un cadete, de $9.000.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "Las filas 1 y 2 son la misma socia cargada dos veces. ¿Qué dimensión de calidad falla?",
+       "opciones": [
+        "Unicidad",
+        "Oportunidad",
+        "Validez",
+        "Exactitud"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "La fila 4 tiene la fecha de alta en otro formato. ¿Qué dimensión falla?",
+       "opciones": [
+        "Unicidad",
+        "Completitud",
+        "Validez",
+        "Oportunidad"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "El padrón completo tiene 200 socios y a 30 les falta el DNI, que es obligatorio. ¿Cuál es la completitud del DNI?",
+       "opciones": [
+        "15 %",
+        "30 %",
+        "85 %",
+        "170 %"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Qué conviene hacer primero con la cuota de $180.000 de la fila 5?",
+       "opciones": [
+        "Borrar la fila",
+        "Reemplazarla por la media de las cuotas",
+        "Dejarla así, porque los atípicos nunca se tocan",
+        "Verificar si es un error de carga antes de corregirla o tratarla como atípico"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      },
+      {
+       "tipo": "abierta",
+       "enunciado": "Armá un mini plan de gobierno para el padrón del club: quién sería el data owner, quién el data steward y qué dos reglas de validación pondrías al cargar un socio nuevo para que no se repitan los problemas de la tabla.",
+       "opciones": [],
+       "correcta": null,
+       "criterio": "Asigna el data owner a alguien del negocio con autoridad sobre los datos de socios (la comisión directiva o el responsable de socios) y el steward a quien cuida la calidad día a día (por ejemplo, la administración). Propone al menos dos reglas preventivas concretas ligadas a los problemas de la tabla: DNI obligatorio y único, fecha en un formato fijo, cuota dentro del valor de la categoría o categoría elegida de una lista cerrada."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "titulo": "Minería de datos y análisis exploratorio",
+   "objetivo": "Ubicar la minería de datos dentro de un proceso y explorar un dataset con números y gráficos antes de modelar.",
+   "clases": [
+    4,
+    5
+   ],
+   "lecciones": [
+    {
+     "titulo": "KDD, SEMMA y CRISP-DM",
+     "minutos": 12,
+     "contenido": "Según Fayyad y otros (1996), la **minería de datos** es un paso dentro del proceso de descubrimiento de conocimiento en bases de datos: aplicar algoritmos para encontrar patrones **desconocidos, válidos, útiles y comprensibles**.\n\n**Proceso KDD.** Selección de los datos → limpieza y preparación → transformación → minería → evaluación de los patrones → presentación del conocimiento. La minería es solo uno de los pasos.\n\n**SEMMA** es la metodología de SAS: **S**ample (muestrear), **E**xplore (explorar), **M**odify (transformar variables), **M**odel (modelar) y **A**ssess (evaluar).\n\n**CRISP-DM** es el estándar más usado en la industria. Tiene seis fases que se recorren en ciclos:\n\n1. **Entender el negocio:** objetivos y requisitos, traducidos a un problema de minería de datos.\n2. **Entender los datos:** recolección inicial, exploración y primeros problemas de calidad.\n3. **Preparar los datos:** selección, limpieza, construcción e integración. Se lleva cerca del 70 al 80 % del tiempo.\n4. **Modelar:** elegir técnicas, construir y ajustar modelos.\n5. **Evaluar:** ¿el modelo cumple los objetivos del negocio?\n6. **Desplegar:** ponerlo en producción, monitorearlo y mantenerlo.\n\nMicrosoft propone un ciclo de vida parecido para equipos de ciencia de datos.\n\n**Programar o aprender**\n\nEn la programación tradicional, una persona escribe las reglas y la computadora las aplica a los datos. En el **aprendizaje automático**, la computadora recibe datos y respuestas conocidas, y aprende las reglas.\n\n- **Supervisado:** los datos tienen una variable objetivo (*target*) y se aprende a predecirla. Si es una categoría, es **clasificación**; si es un número, **regresión**.\n- **No supervisado:** no hay target; se buscan grupos, estructuras o asociaciones.\n- **Por refuerzo:** se aprende por ensayo y error, con recompensas para las acciones correctas.\n\nLas técnicas se dividen en las de **verificación** (SQL, OLAP, estadística) y las de **descubrimiento**: descriptivas (clustering, reglas de asociación, PCA) y predictivas (clasificación y regresión).",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "En CRISP-DM, ¿qué fase suele llevarse la mayor parte del tiempo de un proyecto?",
+       "opciones": [
+        "Modelar",
+        "Preparar los datos",
+        "Desplegar",
+        "Entender el negocio"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Predecir el precio de un departamento a partir de sus características es un problema de…",
+       "opciones": [
+        "Clasificación supervisada",
+        "Clustering",
+        "Regresión supervisada",
+        "Aprendizaje por refuerzo"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Análisis exploratorio y boxplot",
+     "minutos": 15,
+     "contenido": "Para John Tukey, el **análisis exploratorio de datos (EDA)** es una actitud: mirar los datos antes de confirmar hipótesis. El NIST lo resume en cinco objetivos: entender el conjunto, descubrir su estructura, encontrar las variables importantes, detectar atípicos y anomalías, y probar los supuestos.\n\nLa unidad del EDA es el **feature** (cada columna). Antes de graficar, revisá que el tipo sea el real: un código postal leído como número no se promedia. El EDA también **crea** features (de peso y altura sale el IMC; de una fecha y hora, la hora del día) y **descarta** los que no aportan (constantes, casi vacíos o copias de otro).\n\n**Los cinco tipos de EDA**\n\n| Tipo | Qué se hace | Ejemplos |\n|---|---|---|\n| Univariante no gráfico | Resumir una variable con números | Media, mediana, desvío, cuartiles |\n| Univariante gráfico | Ver la forma de una variable | Histograma, boxplot, densidad |\n| Multivariante no gráfico | Relaciones en números | Correlación, tablas cruzadas |\n| Multivariante gráfico | Relaciones en gráficos | Dispersión, boxplot por grupo |\n| Otros multivariantes | Muchas variables a la vez | Mapa de calor, burbujas |\n\nDos advertencias: un **boxplot no muestra si hay dos picos** (el histograma sí), y un **coeficiente de correlación puede engañar**: una relación puede invertirse cuando se separan los subgrupos (paradoja de Simpson). Por eso conviene mirar números y gráficos juntos.\n\n**Cómo se arma un boxplot**\n\nCon tiempos de entrega en minutos, donde Q1 = 18, la mediana es 22 y Q3 = 28:\n\n1. **Rango intercuartílico:** IQR = Q3 − Q1 = 10.\n2. **Límites:** Q1 − 1,5 × IQR = 3 y Q3 + 1,5 × IQR = 43. No se dibujan: son un cerco imaginario.\n3. **Bigotes:** llegan hasta el último dato real dentro del cerco (por ejemplo, 12 y 35).\n4. **Atípicos:** lo que queda afuera se marca con un punto (por ejemplo, un pedido de 60 minutos).\n\nOjo: algunas herramientas dibujan los bigotes hasta el mínimo y el máximo. Y un atípico no siempre es un error: puede ser un caso real que vale la pena investigar.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "Calcular la matriz de correlación entre edad, ingreso y gasto es un EDA…",
+       "opciones": [
+        "Univariante no gráfico",
+        "Univariante gráfico",
+        "Multivariante no gráfico",
+        "Multivariante gráfico"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Si Q1 = 40 y Q3 = 60, ¿desde qué valor un dato es atípico por arriba según la regla de 1,5 × IQR?",
+       "opciones": [
+        "70",
+        "80",
+        "90",
+        "100"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Actividades: Minería de datos y análisis exploratorio",
+     "minutos": 20,
+     "contenido": "Actividades de práctica de la unidad, de la más simple a la más compleja. Las de opción múltiple se corrigen al instante; en la abierta recibís una devolución según el criterio del docente.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "En SEMMA, ¿qué paso corresponde a crear y transformar variables antes de modelar?",
+       "opciones": [
+        "Sample",
+        "Explore",
+        "Modify",
+        "Assess"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cuál de estas es una técnica de verificación y no de descubrimiento?",
+       "opciones": [
+        "Una consulta OLAP",
+        "Clustering",
+        "Reglas de asociación",
+        "Un árbol de decisión"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "En un boxplot, Q1 = 12 y Q3 = 20. ¿Cuál de estos valores es atípico?",
+       "opciones": [
+        "2",
+        "25",
+        "31",
+        "33"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "La media y la mediana de la altura de un grupo casi coinciden, pero el histograma muestra dos picos. ¿Qué conclusión es correcta?",
+       "opciones": [
+        "La distribución es simétrica y de un solo pico",
+        "El histograma está mal hecho",
+        "Hay que eliminar los datos del pico más chico",
+        "Probablemente hay dos subgrupos mezclados y conviene analizarlos por separado"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      },
+      {
+       "tipo": "abierta",
+       "enunciado": "Te pasan 5.000 pedidos de una app de delivery con estas columnas: fecha y hora, barrio, monto, minutos de entrega y medio de pago. Describí tu plan de análisis exploratorio: qué mirarías con números y qué con gráficos, y qué features nuevas crearías.",
+       "opciones": [],
+       "correcta": null,
+       "criterio": "Cubre al menos tres de los cinco tipos de EDA con ejemplos sobre estas columnas (resumen de monto y minutos; histograma o boxplot de minutos; correlación o tabla cruzada de barrio por medio de pago; dispersión de monto contra minutos o boxplot por barrio). Revisa tipos de datos y faltantes antes de graficar. Propone al menos una feature derivada razonable (hora del día, día de la semana, fin de semana)."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "titulo": "Árboles de decisión",
+   "objetivo": "Entender cómo un árbol elige sus preguntas, cómo se mide la impureza y cómo evitar que sobreajuste.",
+   "clases": [
+    6
+   ],
+   "lecciones": [
+    {
+     "titulo": "Cómo decide un árbol",
+     "minutos": 12,
+     "contenido": "Un **árbol de decisión** es un modelo supervisado que predice siguiendo una serie de preguntas simples, como un médico que pregunta por la fiebre, después por el dolor, y así hasta llegar a un diagnóstico.\n\n**Partes del árbol**\n\n- **Nodo raíz:** la primera pregunta, la que mejor separa los datos.\n- **Nodos internos:** preguntas intermedias; cada una divide los datos en ramas.\n- **Hojas:** la predicción final. En **clasificación** devuelven la clase mayoritaria de los casos que llegan; en **regresión**, el promedio.\n\n**Cómo elige cada pregunta**\n\nEl algoritmo prueba las preguntas posibles y se queda con la que deja grupos más **puros**, es decir, con menos mezcla de clases. Repite lo mismo en cada rama hasta que las hojas son puras o se cumple un criterio de parada. Es un enfoque **codicioso** (*greedy*): elige la mejor división en cada paso, sin mirar más adelante.\n\n**Tres algoritmos clásicos**\n\n- **ID3 (Quinlan, 1986):** usa ganancia de información; solo atributos categóricos y sin poda.\n- **C4.5:** su evolución. Maneja variables continuas con umbrales (edad ≤ 30,5), poda las ramas que no aportan y convierte el árbol en reglas.\n- **CART:** árboles siempre binarios; Gini para clasificación y error cuadrático para regresión. Es el que implementa scikit-learn.\n\n**El riesgo: sobreajustar**\n\nUn árbol muy profundo **memoriza** el entrenamiento, ruido incluido: puede acertar el 100 % ahí y fallar mucho con datos nuevos. Se controla con `max_depth`, `min_samples_leaf`, `min_samples_split` o podando después de entrenar.\n\n**A favor y en contra.** Se leen como un diagrama de flujo, necesitan poco preprocesamiento (no hace falta escalar) e ignoran solos los atributos irrelevantes. Pero son inestables (un cambio chico en los datos cambia todo el árbol), favorecen a los atributos con muchas categorías y suelen ser menos precisos que un ensamble.\n\n```python\nfrom sklearn.tree import DecisionTreeClassifier\n\narbol = DecisionTreeClassifier(criterion=\"gini\", max_depth=3, random_state=42)\narbol.fit(X_train, y_train)\n```\n\nEn scikit-learn, las variables categóricas se codifican como números antes de entrenar.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "En un árbol de clasificación, ¿qué devuelve una hoja?",
+       "opciones": [
+        "El promedio de los casos que llegan",
+        "La clase mayoritaria de los casos que llegan",
+        "La primera pregunta del árbol",
+        "La probabilidad de la raíz"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Un árbol acierta el 100 % en entrenamiento y el 62 % con datos nuevos. ¿Qué cambio ayuda?",
+       "opciones": [
+        "Sacar el límite de profundidad",
+        "Entrenar y evaluar con los mismos datos",
+        "Agregar más atributos irrelevantes",
+        "Limitar max_depth o subir min_samples_leaf"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Entropía, ganancia de información y Gini",
+     "minutos": 15,
+     "contenido": "Para elegir la mejor pregunta hace falta medir cuán mezclado está un grupo.\n\n**Entropía**\n\n```\nH(S) = − Σ pᵢ · log₂(pᵢ)\n```\n\npᵢ es la proporción de cada clase en el nodo. Vale **0** si el nodo es puro y **1** si hay dos clases mitad y mitad.\n\nEjemplo: un nodo con 10 casos, 6 «Sí» y 4 «No».\nH = −(0,6 · log₂ 0,6 + 0,4 · log₂ 0,4) = **0,971**. Hay mucho desorden: conviene dividir.\n\n**Ganancia de información**\n\nEs la entropía antes de dividir menos la entropía después, ponderada por el tamaño de cada rama:\n\n```\nIG(S, A) = H(S) − Σ (|Sᵥ| / |S|) · H(Sᵥ)\n```\n\nSi una pregunta separa esos 10 casos en una rama con 4 «Sí» (H = 0) y otra con 2 «Sí» y 4 «No» (H = 0,918):\nIG = 0,971 − (4/10 · 0 + 6/10 · 0,918) = 0,971 − 0,551 = **0,420**.\n\nEl algoritmo calcula la ganancia de cada atributo y elige la mayor. En el ejemplo clásico de «¿jugar al tenis?», con 14 días de clima, gana Cielo (0,247) frente a Humedad (0,151), Viento (0,048) y Temperatura (0,029).\n\n**Índice de Gini**\n\n```\nGini = 1 − Σ pᵢ²\n```\n\nEs la probabilidad de clasificar mal un caso elegido al azar según cómo se reparten las clases. Vale **0** si el nodo es puro y **0,5** como máximo con dos clases. Con 6 «Sí» y 4 «No»: Gini = 1 − (0,36 + 0,16) = **0,48**.\n\n**¿Cuál usar?** Gini es más barato (no usa logaritmos) y es el predeterminado de scikit-learn; la entropía a veces da árboles más balanceados. En la práctica la diferencia de precisión suele ser mínima: se elige con `criterion=\"gini\"` o `\"entropy\"` y se compara con validación cruzada.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cuánto vale la entropía de un nodo con 5 casos «Sí» y 5 «No»?",
+       "opciones": [
+        "0",
+        "0,5",
+        "1",
+        "2"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cuánto vale el Gini de un nodo con 8 casos «Sí» y 2 «No»?",
+       "opciones": [
+        "0,32",
+        "0,20",
+        "0,68",
+        "0,50"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Actividades: Árboles de decisión",
+     "minutos": 20,
+     "contenido": "Actividades de práctica de la unidad, de la más simple a la más compleja. Las de opción múltiple se corrigen al instante; en la abierta recibís una devolución según el criterio del docente.\n\n**Caso.** Una biblioteca quiere predecir si un socio va a devolver un libro tarde. Tiene 12 préstamos anteriores: 6 se devolvieron tarde y 6 a tiempo. Separados por tipo de socio, los **estudiantes** tienen 5 tarde y 1 a tiempo, y los **docentes**, 1 tarde y 5 a tiempo.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cuál es la entropía del conjunto completo de 12 préstamos?",
+       "opciones": [
+        "0",
+        "0,5",
+        "0,650",
+        "1"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cuál es la entropía del grupo de estudiantes (5 tarde y 1 a tiempo)?",
+       "opciones": [
+        "0,650",
+        "0,278",
+        "0,833",
+        "1"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cuál es la ganancia de información de dividir por tipo de socio?",
+       "opciones": [
+        "0,650",
+        "0,350",
+        "1",
+        "0"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Otro atributo, «día de la semana», tiene 7 valores y separa los 12 préstamos en grupos de 1 o 2 casos casi puros. ¿Qué riesgo tiene elegirlo?",
+       "opciones": [
+        "Que la entropía sube a más de 1",
+        "Ninguno: cuanto más puro, mejor",
+        "Que deja de ser un problema de clasificación",
+        "Que los árboles favorecen atributos con muchas categorías y el árbol puede sobreajustar"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      },
+      {
+       "tipo": "abierta",
+       "enunciado": "Explicá con tus palabras cómo armaría ID3 el primer nivel del árbol de la biblioteca si tuviera tres atributos: tipo de socio, cantidad de libros prestados y día de la semana. ¿Qué calcularía, cómo elegiría la raíz y cuándo dejaría de dividir?",
+       "opciones": [],
+       "correcta": null,
+       "criterio": "Explica que calcula la entropía del conjunto y la ganancia de información de cada atributo (entropía antes menos entropía ponderada después) y elige como raíz el de mayor ganancia. Menciona que repite el proceso en cada rama con los casos que le tocan y que corta cuando el nodo es puro, no quedan atributos o no quedan casos. Suma si advierte que ID3 no maneja variables continuas como la cantidad de libros sin discretizar, o el sesgo hacia atributos con muchos valores como el día."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "titulo": "Ensambles: Random Forest y boosting",
+   "objetivo": "Entender por qué muchos árboles predicen mejor que uno y cuándo conviene bagging o boosting.",
+   "clases": [
+    8
+   ],
+   "lecciones": [
+    {
+     "titulo": "Random Forest",
+     "minutos": 15,
+     "contenido": "**Random Forest** es un método de *ensemble learning*: combina muchos árboles de decisión para obtener una predicción más robusta. Sirve para clasificación (los árboles **votan**) y para regresión (se **promedian** las predicciones).\n\n**Dos fuentes de azar**\n\n1. **Bagging (bootstrap aggregating):** cada árbol se entrena con una muestra del mismo tamaño que el dataset, sacada **con reposición**. Algunas filas se repiten y otras quedan afuera: en promedio, cerca del 37 % de las filas no entra en cada muestra (*out-of-bag*).\n2. **Azar en las variables:** en cada división, el árbol elige la mejor pregunta entre un **subconjunto al azar** de variables (`max_features`). Eso hace que los árboles sean distintos entre sí.\n\nCada árbol es profundo, no se poda y sobreajusta por su cuenta. Lo que arregla el conjunto es que **se equivocan distinto**: al promediar, los errores se cancelan y baja la **varianza**.\n\n**Validación gratis.** Las filas out-of-bag de cada árbol sirven para estimar el error sin apartar datos (`oob_score=True`). Así se pueden comparar configuraciones y guardar el test para el final.\n\n**Importancia de variables.** El bosque no se puede dibujar, pero dice en qué variables se apoyó (cuánta impureza redujo cada una). No es causalidad ni dice si una variable sube o baja la predicción, y la importancia por defecto favorece a las variables con muchos valores distintos: conviene compararla con la **importancia por permutación**.\n\n**Hiperparámetros**\n\n- `n_estimators`: cantidad de árboles. Más nunca empeora, solo cuesta tiempo (300 es un buen punto de partida).\n- `max_features`: cuántas variables se sortean en cada división (`\"sqrt\"` en clasificación). Es el que más conviene ajustar.\n- `min_samples_leaf`: subilo si los datos tienen mucho ruido.\n- `class_weight=\"balanced\"`: si una clase es mucho más rara que la otra.\n\n**En contra.** Se pierde la explicación paso a paso, ocupa más memoria, predecir es más lento y, en regresión, no extrapola fuera del rango de entrenamiento. No necesita escalar las variables, pero sí codificar las categóricas.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Qué es el muestreo bootstrap en Random Forest?",
+       "opciones": [
+        "Elegir las mejores variables de antemano",
+        "Sacar, para cada árbol, una muestra del mismo tamaño con reposición",
+        "Podar cada árbol al terminar",
+        "Dividir los datos en train y test"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Por qué Random Forest suele generalizar mejor que un solo árbol profundo?",
+       "opciones": [
+        "Porque cada árbol está podado",
+        "Porque usa siempre todas las variables en cada división",
+        "Porque no necesita datos de entrenamiento",
+        "Porque promedia árboles que se equivocan distinto y así baja la varianza"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Boosting y XGBoost",
+     "minutos": 12,
+     "contenido": "El **boosting** también combina muchos árboles, pero de otra forma:\n\n| | Bagging (Random Forest) | Boosting (XGBoost) |\n|---|---|---|\n| Entrenamiento | En paralelo, independientes | En secuencia: cada árbol corrige al anterior |\n| Árboles | Profundos, sin podar | Chicos, de 3 a 6 niveles |\n| Ataca | La varianza | El sesgo (y con regularización, la varianza) |\n| Más árboles | Nunca empeora | Puede sobreajustar: hace falta *early stopping* |\n| Ajuste | Anda bien de fábrica | Requiere buscar hiperparámetros |\n\n**Qué agrega XGBoost** (Tianqi Chen, 2014): una función objetivo con **regularización** (penaliza la cantidad de hojas y el tamaño de sus valores); usa la **segunda derivada** para decidir cada corte; aprende una **dirección por defecto para los faltantes**, así que no hace falta imputar; agrupa los valores en histogramas para ir rápido; y trae **early stopping**: corta cuando la métrica de validación deja de mejorar.\n\n**¿Cuál elegir?**\n\n- **Random Forest**, si necesitás un buen modelo hoy, con poco ajuste, o estás explorando qué variables importan.\n- **XGBoost** (o LightGBM, o HistGradientBoosting de scikit-learn), si unas décimas de precisión valen dinero y tenés cómo medirlas bien con validación.\n\nEn los dos casos, primero medí contra un modelo simple: si la mejora es mínima, quizás no valga la complejidad.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "¿En qué se diferencia el boosting del bagging?",
+       "opciones": [
+        "El boosting entrena los árboles en secuencia y cada uno corrige los errores del anterior",
+        "El boosting usa árboles más profundos",
+        "El bagging necesita early stopping",
+        "No hay diferencia: son dos nombres de lo mismo"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Con XGBoost, el error de validación baja hasta los 200 árboles y después sube. ¿Qué conviene hacer?",
+       "opciones": [
+        "Agregar más árboles",
+        "Sacar la regularización",
+        "Evaluar con el test en cada paso",
+        "Usar early stopping y quedarse cerca de los 200 árboles"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Actividades: Ensambles: Random Forest y boosting",
+     "minutos": 15,
+     "contenido": "Actividades de práctica de la unidad, de la más simple a la más compleja. Las de opción múltiple se corrigen al instante; en la abierta recibís una devolución según el criterio del docente.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "En Random Forest, ¿qué hiperparámetro controla cuántas variables se sortean en cada división?",
+       "opciones": [
+        "n_estimators",
+        "max_depth",
+        "max_features",
+        "n_jobs"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Una variable con un código distinto para cada cliente aparece primera en la importancia por defecto del bosque. ¿Qué conviene sospechar?",
+       "opciones": [
+        "Que es la causa principal del resultado",
+        "Que la importancia por defecto favorece a variables con muchos valores distintos; hay que revisarla con permutación",
+        "Que el bosque está bien y no hay nada que revisar",
+        "Que hay que sacar todas las demás variables"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Por qué el error out-of-bag es una «validación gratis»?",
+       "opciones": [
+        "Porque no hace falta tener datos de entrenamiento",
+        "Porque el test deja de ser necesario para siempre",
+        "Porque el modelo ya no puede sobreajustar",
+        "Porque cada árbol se evalúa con las filas que no entraron en su muestra, sin apartar un set de validación"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Tenés que entregar un primer modelo hoy, con datos tabulares y poco tiempo para ajustar hiperparámetros. ¿Qué elegís?",
+       "opciones": [
+        "Random Forest con valores por defecto razonables",
+        "XGBoost con una búsqueda de 500 combinaciones",
+        "Un solo árbol sin límite de profundidad",
+        "Una red neuronal profunda"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "abierta",
+       "enunciado": "Un banco compara tres modelos para detectar fraude: un árbol podado, un Random Forest de 300 árboles y un XGBoost con early stopping. Explicá qué ventaja y qué costo tiene cada uno, y cuál elegirías si el banco tiene que explicarle a un cliente por qué le rechazó una operación.",
+       "opciones": [],
+       "correcta": null,
+       "criterio": "Describe el árbol como interpretable pero menos preciso e inestable; el Random Forest como más preciso y robusto (baja la varianza) pero menos explicable, más pesado y lento para predecir; el XGBoost como muy preciso en problemas tabulares pero con más ajuste y riesgo de sobreajuste sin early stopping. Para explicar un rechazo, prioriza el árbol o explica cómo complementar un ensamble con herramientas de explicación, justificando el equilibrio entre precisión y explicabilidad."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "titulo": "Métricas de validación",
+   "objetivo": "Evaluar un modelo con la métrica que corresponde al costo de sus errores.",
+   "clases": [
+    9
+   ],
+   "lecciones": [
+    {
+     "titulo": "Matriz de confusión, precision y recall",
+     "minutos": 15,
+     "contenido": "Un modelo que no se valida no merece confianza: hay que medir cómo le va con **datos que no vio**.\n\n**Tres conjuntos.** El de **entrenamiento** (70 a 80 %) es para aprender, como estudiar; el de **validación** (10 a 15 %) es para ajustar hiperparámetros, como un simulacro; y el de **test** (10 a 15 %) se usa una sola vez al final, como el examen. Mirar el test antes de tiempo es hacer trampa.\n\n**Matriz de confusión**\n\nLas filas son lo real y las columnas, lo predicho:\n\n| | Predicho: sí | Predicho: no |\n|---|---|---|\n| Real: sí | TP (verdadero positivo) | FN (falso negativo) |\n| Real: no | FP (falso positivo) | TN (verdadero negativo) |\n\nEl **FP** (error de tipo I) es una falsa alarma; el **FN** (tipo II), un caso que se escapó.\n\nEjemplo: un modelo predice qué clientes de una prepaga van a pedir la baja. Sobre 100 clientes: TP = 30, FN = 10, FP = 20 y TN = 40.\n\n| Métrica | Fórmula | En el ejemplo |\n|---|---|---|\n| Accuracy | (TP + TN) / total | 70 / 100 = 0,70 |\n| Precision | TP / (TP + FP) | 30 / 50 = 0,60 |\n| Recall | TP / (TP + FN) | 30 / 40 = 0,75 |\n| F1 | 2 · P · R / (P + R) | 0,667 |\n\n- **Accuracy:** qué proporción acierta. Engaña con clases desbalanceadas: si 950 de 1.000 transacciones son legítimas, un modelo que nunca detecta fraude tiene 95 % de accuracy.\n- **Precision:** de lo que el modelo marcó como positivo, cuánto lo era. Importa cuando el **falso positivo es caro** (acusar de plagio, mandar un mail válido a spam).\n- **Recall** (sensibilidad): de los positivos reales, cuántos encontró. Importa cuando el **falso negativo es caro** (no detectar una enfermedad o un fraude).\n- **F1:** la media armónica de precision y recall. Castiga que una de las dos sea baja, pero ignora los verdaderos negativos.\n\n**El umbral.** Subir el umbral de decisión (por ejemplo, de 0,5 a 0,7) hace al modelo más conservador: sube la precision y baja el recall. Bajarlo hace lo contrario. Qué conviene depende del costo de cada error.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "En la matriz de confusión, un falso negativo es…",
+       "opciones": [
+        "Un caso negativo que el modelo predijo como positivo",
+        "Un caso positivo que el modelo predijo como negativo",
+        "Un acierto de la clase negativa",
+        "Un error de carga"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Para un modelo que decide a quién hacerle un estudio de detección temprana de una enfermedad, ¿qué métrica priorizás?",
+       "opciones": [
+        "Precision",
+        "Accuracy",
+        "Recall",
+        "R²"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Curva ROC, AUC y R²",
+     "minutos": 12,
+     "contenido": "Las métricas anteriores dependen del umbral. La **curva ROC** muestra el modelo en **todos los umbrales a la vez**.\n\n**Cómo se arma.** El modelo da una probabilidad para cada caso. Se recorre el umbral de 0 a 1 y, para cada valor, se calcula:\n\n- **TPR** (el recall) = TP / (TP + FN), en el eje vertical.\n- **FPR** = FP / (FP + TN), en el eje horizontal.\n\nCada umbral es un punto; unidos forman la curva. La diagonal es un clasificador al azar. Cuanto más se acerca la curva a la esquina superior izquierda, mejor.\n\n**AUC** es el área bajo la curva:\n\n- **1:** separa todo perfecto.\n- **0,5:** igual que tirar una moneda.\n- **Menos de 0,5:** predice al revés.\n\nEl AUC no depende del umbral y sirve para comparar modelos. Se puede leer como la probabilidad de que el modelo le dé más puntaje a un positivo que a un negativo elegidos al azar.\n\n**R², para regresión**\n\n```\nR² = 1 − SSres / SStot\n```\n\nSSres es la suma de los errores al cuadrado del modelo y SStot, la de los desvíos respecto de la media. Vale **1** si predice perfecto, **0** si es igual que predecir siempre el promedio y es **negativo** si es peor que eso. No sirve para clasificación.\n\nDos cuidados: el R² **nunca baja** al agregar variables, aunque no aporten nada (para comparar modelos con distinta cantidad de variables está el **R² ajustado**), y qué es un «buen» R² depende del dominio.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "Un modelo tiene AUC = 0,5. ¿Qué significa?",
+       "opciones": [
+        "Que es perfecto",
+        "Que separa las clases como un clasificador al azar",
+        "Que acierta la mitad de los positivos con cualquier umbral",
+        "Que predice al revés"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Qué indica un R² negativo en el test?",
+       "opciones": [
+        "Que el modelo es perfecto",
+        "Que la relación es inversa",
+        "Que faltan variables categóricas",
+        "Que el modelo predice peor que usar siempre el promedio"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Actividades: Métricas de validación",
+     "minutos": 20,
+     "contenido": "Actividades de práctica de la unidad, de la más simple a la más compleja. Las de opción múltiple se corrigen al instante; en la abierta recibís una devolución según el criterio del docente.\n\n**Caso.** Un modelo detecta mensajes de phishing en el mail de una empresa. Sobre 200 mensajes de prueba:\n\n| | Predicho: phishing | Predicho: legítimo |\n|---|---|---|\n| Real: phishing | 45 | 5 |\n| Real: legítimo | 15 | 135 |",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cuál es la accuracy del modelo?",
+       "opciones": [
+        "0,75",
+        "0,90",
+        "0,82",
+        "0,95"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cuál es la precision?",
+       "opciones": [
+        "0,75",
+        "0,90",
+        "0,25",
+        "0,10"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cuál es el F1?",
+       "opciones": [
+        "0,90",
+        "0,75",
+        "0,82",
+        "0,68"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Si la empresa sube el umbral para marcar un mensaje como phishing, ¿qué es lo más probable?",
+       "opciones": [
+        "Sube el recall y baja la precision",
+        "Suben las dos",
+        "No cambia nada",
+        "Sube la precision y baja el recall"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      },
+      {
+       "tipo": "abierta",
+       "enunciado": "Un banco prueba dos modelos de fraude con 1.000 transacciones, de las cuales 20 son fraude. El modelo A tiene 98 % de accuracy y nunca marca fraude. El modelo B tiene 95 % de accuracy y detecta 16 de los 20 fraudes. Calculá el recall de cada uno, decí cuál elegirías y explicá qué cuesta cada tipo de error.",
+       "opciones": [],
+       "correcta": null,
+       "criterio": "Calcula recall A = 0 y recall B = 16 / 20 = 0,8. Elige el modelo B y explica que la accuracy de A es alta solo porque las clases están desbalanceadas. Describe el costo de un falso negativo (un fraude que pasa) frente al de un falso positivo (molestar o bloquear a un cliente legítimo). Puede sumar la precision o el F1 de B."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "titulo": "Aprendizaje no supervisado",
+   "objetivo": "Agrupar, reducir dimensiones y encontrar asociaciones en datos sin etiqueta.",
+   "clases": [
+    10
+   ],
+   "lecciones": [
+    {
+     "titulo": "Clustering: K-Means y DBSCAN",
+     "minutos": 15,
+     "contenido": "En el aprendizaje **no supervisado** no hay variable objetivo: el algoritmo busca estructura por su cuenta. Hay tres familias: **clustering** (¿qué grupos hay?), **reducción de dimensionalidad** (¿qué combinaciones de variables resumen más?) y **reglas de asociación** (¿qué cosas aparecen juntas?). Como no hay una respuesta correcta, se evalúa con métricas internas y, sobre todo, con el negocio: ¿los grupos tienen sentido?\n\n**Distancias.** Agrupar es juntar lo parecido, y lo parecido se mide con una distancia: la **euclídea** (en línea recta, la de K-Means) o la **Manhattan** (suma de diferencias, como caminar por una ciudad en cuadrícula). Por eso hay que **escalar las variables**: si una va de 0 a 1.000.000 y otra de 0 a 100, la primera decide sola.\n\n**K-Means**\n\n1. Se elige K y se ubican K centroides iniciales (scikit-learn usa k-means++, que los separa entre sí).\n2. Cada punto se asigna al centroide más cercano.\n3. Cada centroide se mueve al promedio de su grupo.\n4. Se repiten los pasos 2 y 3 hasta que ningún punto cambia de grupo.\n\nMinimiza la **inercia**: la suma de las distancias al cuadrado de cada punto a su centroide.\n\n**¿Cuántos grupos?**\n\n- **Método del codo:** la inercia siempre baja al subir K; se busca el punto donde deja de bajar mucho.\n- **Silhouette:** para cada punto, s = (b − a) / máx(a, b), donde a es la distancia promedio a su grupo y b, al grupo vecino más cercano. Cerca de 1, está bien ubicado; cerca de 0, en la frontera; negativo, probablemente en el grupo equivocado. Se elige el K con mayor promedio.\n\n**Limitaciones de K-Means:** hay que fijar K, supone grupos redondos y de tamaño parecido, los atípicos corren los promedios y el resultado depende del inicio (por eso se corre varias veces con `n_init`).\n\n**DBSCAN** define un grupo como una **región densa** de puntos. Con dos hiperparámetros, `eps` (el radio del vecindario) y `min_samples` (cuántos vecinos hacen falta), clasifica cada punto en **núcleo**, **borde** o **ruido**. No hay que fijar K, encuentra formas no redondas y marca los atípicos como ruido (etiqueta −1).",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Por qué hay que escalar las variables antes de usar K-Means?",
+       "opciones": [
+        "Porque usa distancias y la variable con números más grandes dominaría los grupos",
+        "Porque K-Means solo acepta valores entre 0 y 1",
+        "Porque así converge en una sola iteración",
+        "No hace falta escalar"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Un punto tiene un silhouette de −0,3. ¿Qué indica?",
+       "opciones": [
+        "Que está muy bien ubicado en su grupo",
+        "Que es el centroide",
+        "Que es un atípico seguro",
+        "Que probablemente quedó en el grupo equivocado"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "PCA: reducir dimensiones",
+     "minutos": 12,
+     "contenido": "Con muchas variables aparece la **maldición de la dimensionalidad**: el espacio crece tan rápido que los datos quedan dispersos y todas las distancias se parecen. Sufren los métodos basados en distancias y crece el riesgo de sobreajuste.\n\n**PCA** (análisis de componentes principales) transforma variables correlacionadas en **componentes** nuevos, sin correlación entre sí y ordenados por cuánta varianza explican. Cada componente es una combinación lineal de las variables originales.\n\n**Paso a paso**\n\n1. **Estandarizar** cada variable (media 0, desvío 1). Sin esto, manda la variable con números más grandes.\n2. Calcular la **matriz de covarianza**.\n3. Obtener sus **autovectores** (las direcciones de los nuevos ejes) y **autovalores** (la varianza en cada dirección). En la práctica se usa SVD.\n4. Ordenarlos de mayor a menor y elegir los primeros k.\n5. **Proyectar** los datos sobre esos k componentes.\n\n**¿Cuántos componentes?**\n\n- **Varianza acumulada:** hasta llegar al 80 o 95 %.\n- **Criterio de Kaiser:** los de autovalor mayor que 1 (con datos estandarizados).\n- **Scree plot:** donde la curva se aplana.\n- **Objetivo práctico:** 2 o 3 para graficar.\n\nEjemplo: en un dataset de 30 mediciones de tumores, 2 componentes conservan cerca del 63 % de la varianza y hacen falta 10 para pasar el 95 %.\n\nLas **cargas** (*loadings*) son el peso de cada variable original en un componente y ayudan a interpretarlo, aunque no siempre es fácil.\n\n**Límites:** se pierde información, solo capta relaciones **lineales** (para curvas existen t-SNE y UMAP) y exige escalar.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Qué hay que hacer antes de aplicar PCA a variables con escalas muy distintas?",
+       "opciones": [
+        "Estandarizarlas",
+        "Nada: PCA ya las compara bien",
+        "Pasarlas a categorías",
+        "Eliminar las correlacionadas"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Con PCA, 2 componentes conservan el 63 % de la varianza. ¿Qué afirmación es correcta?",
+       "opciones": [
+        "Sirven para graficar, pero se pierde el 37 % de la varianza",
+        "Los 2 componentes son dos de las variables originales",
+        "PCA usó la etiqueta para separar las clases",
+        "Ya no hace falta escalar"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Reglas de asociación",
+     "minutos": 12,
+     "contenido": "Las **reglas de asociación** buscan qué elementos aparecen juntos en muchas transacciones: {A} ⇒ {B}, «quienes llevan A suelen llevar B». Es una tendencia medida, no una certeza ni una causa.\n\n**Las tres métricas**, con 100 tickets de un kiosco: 30 tienen gaseosa, 40 tienen alfajor y 18 tienen las dos cosas.\n\n- **Soporte:** qué tan frecuente es el conjunto. Soporte({Gaseosa, Alfajor}) = 18 / 100 = **0,18**.\n- **Confianza:** de los que llevan A, qué proporción lleva B. Confianza(Gaseosa ⇒ Alfajor) = 18 / 30 = **0,60**.\n- **Lift:** cuánto aumenta la probabilidad de B cuando está A, comparado con un ticket cualquiera. Lift = confianza / soporte(B) = 0,60 / 0,40 = **1,5**.\n\nUn lift **mayor que 1** indica asociación positiva; **igual a 1**, independencia; **menor que 1**, asociación negativa. El lift desarma una trampa: si el 90 % de los tickets lleva bolsa, cualquier regla hacia la bolsa tiene confianza alta, pero un lift cercano a 1.\n\n**Algoritmo Apriori** (Agrawal y Srikant, 1994). Se basa en un principio: si un conjunto no es frecuente, ningún conjunto que lo contenga puede serlo. Entonces:\n\n1. Fija un soporte mínimo y una confianza mínima.\n2. Cuenta cada producto y descarta los que no llegan al soporte.\n3. Combina en pares solo los que quedaron, cuenta y vuelve a filtrar; después, tríos, y así.\n4. De cada conjunto frecuente arma reglas y se queda con las que superan la confianza mínima.\n\n**Asociación no es causalidad.** Que dos productos aparezcan juntos no significa que ponerlos uno al lado del otro vaya a vender más: eso se prueba con un experimento (un test A/B). Las reglas son hipótesis para el negocio.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "En 50 tickets, 20 tienen café y 10 tienen café y medialuna. ¿Cuál es la confianza de {Café} ⇒ {Medialuna}?",
+       "opciones": [
+        "0,20",
+        "0,50",
+        "0,40",
+        "2"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Una regla tiene lift = 1. ¿Qué indica?",
+       "opciones": [
+        "Que A y B son independientes",
+        "Que A causa B",
+        "Que la regla es perfecta",
+        "Que B nunca aparece con A"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Actividades: Aprendizaje no supervisado",
+     "minutos": 20,
+     "contenido": "Actividades de práctica de la unidad, de la más simple a la más compleja. Las de opción múltiple se corrigen al instante; en la abierta recibís una devolución según el criterio del docente.\n\n**Caso.** Una librería escolar anotó los 10 tickets de una mañana:\n\n| Ticket | Productos |\n|---|---|\n| T1 | Cuaderno, Lápiz |\n| T2 | Cuaderno, Lápiz, Goma |\n| T3 | Carpeta, Resaltador |\n| T4 | Cuaderno, Goma |\n| T5 | Cuaderno, Lápiz |\n| T6 | Lápiz, Goma |\n| T7 | Cuaderno, Lápiz, Resaltador |\n| T8 | Carpeta |\n| T9 | Cuaderno, Carpeta |\n| T10 | Lápiz |",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cuál es el soporte de {Cuaderno, Lápiz}?",
+       "opciones": [
+        "0,6",
+        "0,4",
+        "0,67",
+        "4"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cuál es la confianza de {Cuaderno} ⇒ {Lápiz}?",
+       "opciones": [
+        "0,40",
+        "0,60",
+        "0,67",
+        "1,11"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cuál es el lift de {Carpeta} ⇒ {Cuaderno} y qué indica?",
+       "opciones": [
+        "0,56: asociación negativa",
+        "1,11: asociación positiva",
+        "0,33: independencia",
+        "1: independencia"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Con un soporte mínimo de 0,3, ¿qué producto descarta Apriori en el primer paso?",
+       "opciones": [
+        "Goma",
+        "Carpeta",
+        "Resaltador",
+        "Lápiz"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "abierta",
+       "enunciado": "Una cadena de librerías quiere segmentar a sus 5.000 clientes con cuatro variables: compras por año, gasto promedio, días desde la última compra y porcentaje de compras online. Proponé cómo lo harías: preparación de los datos, algoritmo, cómo elegirías la cantidad de grupos y cómo comprobarías que los grupos sirven.",
+       "opciones": [],
+       "correcta": null,
+       "criterio": "Escala las variables (por ejemplo, con StandardScaler) y revisa atípicos. Elige K-Means o justifica otra opción (DBSCAN, clustering jerárquico). Usa el método del codo y el silhouette para elegir K. Valida con el negocio describiendo el perfil de cada grupo y una acción posible para cada uno, no solo con métricas."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "titulo": "Feature engineering y validación",
+   "objetivo": "Preparar las variables para un modelo y medir su rendimiento sin hacer trampa.",
+   "clases": [
+    11
+   ],
+   "lecciones": [
+    {
+     "titulo": "Codificar, discretizar y escalar",
+     "minutos": 15,
+     "contenido": "Una **feature** es una entrada del modelo: la variable ya lista para el algoritmo. El **feature engineering** tiene tres tareas: **transformar** (codificar, escalar, discretizar), **crear** (la antigüedad a partir de una fecha, un ratio deuda/ingreso) y **seleccionar** (quedarse con las que aportan). Con los mismos datos, buenas features suelen mejorar más un modelo que cambiar de algoritmo.\n\n**Variables categóricas**\n\nLa pregunta clave: ¿las categorías tienen un orden natural?\n\n- **Ordinales** (malo < bueno < excelente): **ordinal encoding**, un entero por categoría respetando el orden. En scikit-learn, `OrdinalEncoder` con el orden explícito (si no, ordena alfabéticamente).\n- **Nominales** (rojo, verde, azul): **one-hot encoding**, una columna 0/1 por categoría. Si les ponés 0, 1 y 2, el modelo cree que hay un orden que no existe.\n\nCon one-hot, una columna se deduce de las demás (la *dummy trap*). En modelos lineales se elimina una (`drop=\"first\"`); a los árboles no les afecta. Con **muchas categorías** (cientos de ciudades) se puede usar la frecuencia de cada una, el promedio del target por categoría (*target encoding*, calculado por folds para no filtrar información) o agrupar las poco frecuentes en «Otras». Ojo: un DNI o un código postal son categóricos aunque tengan dígitos.\n\n**Discretizar** es pasar una variable continua a intervalos: por igual ancho, por igual cantidad de casos (cuantiles), por clusters o por criterio experto (menor de edad, adulto, adulto mayor). Se interpreta mejor, pero se pierde información.\n\n**Escalar**\n\nLos métodos basados en distancias o gradientes (k-NN, K-Means, SVM, PCA, redes, regresión regularizada) necesitan variables en escalas comparables. Los árboles y sus ensambles, no.\n\n| Escalador | Fórmula | Con atípicos |\n|---|---|---|\n| MinMaxScaler | (x − mín) / (máx − mín) | Muy sensible |\n| StandardScaler | (x − media) / desvío | Sensible |\n| RobustScaler | (x − mediana) / IQR | Poco sensible |\n\nCon ingresos de 30, 40, 50, 60 y 300 (en miles), MinMax deja a los cuatro primeros apretados entre 0 y 0,11; RobustScaler (mediana 50, IQR 20) los reparte entre −1 y 0,5 y deja al 300 en 12,5. Ninguno cambia la forma de la distribución: si era asimétrica, lo sigue siendo (para eso, un logaritmo).",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Cómo codificarías la variable «barrio» (Palermo, Caballito, Almagro…) para un k-NN?",
+       "opciones": [
+        "Con ordinal encoding en orden alfabético",
+        "Con one-hot encoding",
+        "Dejándola como texto",
+        "Con MinMaxScaler"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Qué escalador conviene si una variable tiene atípicos que no se pueden sacar?",
+       "opciones": [
+        "MinMaxScaler",
+        "StandardScaler",
+        "RobustScaler",
+        "Ninguno: con atípicos no se escala"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Data leakage, validación cruzada y bias-variance",
+     "minutos": 15,
+     "contenido": "Hay **data leakage** cuando información del test se cuela en el entrenamiento y la evaluación sale mejor de lo que es. El caso típico: escalar todo el dataset y después partirlo, porque la media y el desvío ya «vieron» el test. La solución es partir primero y meter el preprocesamiento en un **Pipeline**, que se ajusta solo con train:\n\n```python\nfrom sklearn.pipeline import make_pipeline\nfrom sklearn.preprocessing import StandardScaler\nfrom sklearn.neighbors import KNeighborsClassifier\n\nmodelo = make_pipeline(StandardScaler(), KNeighborsClassifier())\nmodelo.fit(X_train, y_train)   # el escalador aprende solo de train\nmodelo.score(X_test, y_test)\n```\n\n**Partir los datos.** `train_test_split` separa 75/25 si no se indica otra cosa; con `stratify=y` mantiene la proporción de clases y con `random_state` el resultado es reproducible. Si además hay que elegir modelo o hiperparámetros, se usa un set de **validación**, y el test queda para una única medición final.\n\n**Validación cruzada (K-fold).** Se divide el train en K partes (5 o 10). Se entrena K veces, cada vez evaluando con una parte distinta, y se informa la media y el desvío (por ejemplo, 0,977 ± 0,009). Todos los datos sirven para entrenar y para evaluar, y la estimación es más estable. En clasificación se usa la versión **estratificada**.\n\n**Bias y variance**\n\n```\nError esperado = bias² + variance + error irreducible\n```\n\n- **Bias** (sesgo): el modelo es demasiado simple y no capta el patrón: **underfitting**.\n- **Variance** (varianza): el modelo cambia mucho según la muestra porque copia el ruido: **overfitting**.\n- **Error irreducible:** el ruido propio del problema, que ningún modelo elimina.\n\n| Síntoma | Diagnóstico | Qué probar |\n|---|---|---|\n| Error alto en train y en validación | Underfitting | Modelo más complejo, mejores features |\n| Error bajo en train y alto en validación | Overfitting | Más datos, modelo más simple, regularización |\n| Validación sospechosamente buena | Posible leakage | Revisar el Pipeline |",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "Un compañero escaló todo el dataset con StandardScaler y después lo partió en train y test. ¿Qué problema tiene?",
+       "opciones": [
+        "Ninguno: el orden no importa",
+        "Data leakage: la media y el desvío ya vieron el test y la evaluación queda inflada",
+        "Underfitting",
+        "Que StandardScaler no sirve para el test"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Un modelo tiene error bajo en train y alto en validación. ¿Qué diagnóstico corresponde?",
+       "opciones": [
+        "Underfitting (alto bias)",
+        "Error irreducible",
+        "Overfitting (alta varianza)",
+        "Data leakage"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Actividades: Feature engineering y validación",
+     "minutos": 20,
+     "contenido": "Actividades de práctica de la unidad, de la más simple a la más compleja. Las de opción múltiple se corrigen al instante; en la abierta recibís una devolución según el criterio del docente.\n\n**Caso.** Un gimnasio quiere predecir si un socio renueva su plan con un k-NN. Tiene estas columnas: edad, plan (mensual, trimestral o anual), barrio, visitas en el último mes, fecha de alta y renovó (sí o no).",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "La variable «plan» (mensual < trimestral < anual) se codifica mejor con…",
+       "opciones": [
+        "One-hot encoding",
+        "Ordinal encoding, respetando el orden",
+        "Target encoding con todo el dataset",
+        "MinMaxScaler"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Con RobustScaler, si la mediana de visitas es 8 y el IQR es 4, ¿cuánto vale un socio con 20 visitas?",
+       "opciones": [
+        "3",
+        "5",
+        "12",
+        "0,75"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Qué feature tiene más sentido crear a partir de la fecha de alta?",
+       "opciones": [
+        "El número de DNI",
+        "La fecha como texto",
+        "Un one-hot por cada fecha distinta",
+        "La antigüedad en meses"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿En qué orden corresponde trabajar?",
+       "opciones": [
+        "Escalar todo, partir y entrenar",
+        "Partir en train y test, y después un Pipeline con codificación, escalado y modelo, ajustado solo con train",
+        "Entrenar con todo y después partir para evaluar",
+        "Elegir los hiperparámetros mirando el test"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "abierta",
+       "enunciado": "Con 400 socios, tu modelo tiene accuracy 0,99 en train y 0,71 en validación cruzada. Diagnosticá qué pasa y proponé tres cambios concretos para mejorarlo sin tocar el test.",
+       "opciones": [],
+       "correcta": null,
+       "criterio": "Diagnostica overfitting (alta varianza) por la brecha entre train y validación. Propone cambios coherentes, por ejemplo: un modelo más simple o más regularizado (subir k en k-NN), menos features ruidosas o mejores features, más datos, revisar que no haya leakage. Compara las alternativas con validación cruzada y deja el test para una única medición final."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "titulo": "Modelos de regresión",
+   "objetivo": "Predecir valores numéricos, interpretar coeficientes y medir el error en las unidades del problema.",
+   "clases": [
+    12
+   ],
+   "lecciones": [
+    {
+     "titulo": "Regresión lineal simple y múltiple",
+     "minutos": 15,
+     "contenido": "La **regresión** modela la relación entre una variable objetivo numérica (Y) y una o más predictoras (X). Sirve para predecir y para estimar el efecto de cada predictora.\n\n**Regresión lineal simple**\n\n```\nY = β₀ + β₁·X + ε\n```\n\n- **β₀ (ordenada al origen):** el valor de Y cuando X = 0. Solo tiene sentido si X = 0 es posible.\n- **β₁ (pendiente):** cuánto cambia Y por cada unidad de X.\n- **ε (error):** lo que el modelo no explica.\n\nSe estiman con **mínimos cuadrados**: los β que minimizan la suma de los errores al cuadrado.\n\nEjemplo: el costo de un envío según la distancia, con β₀ = 800 y β₁ = 150. Un envío de 10 km cuesta 800 + 150 × 10 = **$2.300**, y cada km extra suma $150 en promedio. Ojo: es una **asociación**; no prueba causalidad.\n\n**Diagnóstico de residuos.** Los residuos (real menos predicho) deberían ser una nube al azar alrededor de cero. Se revisan cinco supuestos: **linealidad**, **independencia** de los residuos, **homocedasticidad** (varianza constante, sin forma de embudo), **normalidad** aproximada y, en la múltiple, **no multicolinealidad**. Si se violan, los p-valores y los intervalos dejan de ser confiables.\n\n**Regresión lineal múltiple**\n\n```\nY = β₀ + β₁·X₁ + β₂·X₂ + … + βₖ·Xₖ + ε\n```\n\nCada βⱼ es el cambio esperado en Y por una unidad de Xⱼ, **con las demás variables constantes**. Por ejemplo, si en el precio de un departamento el coeficiente de ambientes es 15.000, cada ambiente extra suma 15.000 a igual superficie, antigüedad y ubicación.\n\n**Multicolinealidad.** Si dos predictoras dicen casi lo mismo (el largo y el peso de un auto, con r = 0,99), el modelo no puede separar sus efectos: los coeficientes se vuelven inestables y hasta cambian de signo. Se detecta con correlaciones altas (r > 0,8) o un **VIF** mayor que 10, y se resuelve sacando una variable, combinándolas en un índice, o con PCA o regularización (Ridge, Lasso).",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "En Y = 800 + 150·X, con X en km, ¿cuánto se predice para 4 km?",
+       "opciones": [
+        "$950",
+        "$1.400",
+        "$3.200",
+        "$1.200"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Qué indica un VIF mayor que 10 en una regresión múltiple?",
+       "opciones": [
+        "Que el modelo es excelente",
+        "Que los residuos son normales",
+        "Que falta la ordenada al origen",
+        "Que hay multicolinealidad fuerte entre predictoras"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Logística, polinómica, árboles y métricas",
+     "minutos": 15,
+     "contenido": "**Regresión logística.** A pesar del nombre, **clasifica**. Cuando el objetivo es sí o no, una recta puede predecir valores menores que 0 o mayores que 1, que no son probabilidades. La logística usa una curva en forma de **S** (la sigmoide), que siempre da un número entre 0 y 1. Con un umbral (0,5 por defecto) se decide la clase, y se evalúa con la matriz de confusión. En un problema médico, bajar el umbral detecta más casos a costa de más falsas alarmas.\n\n**Regresión polinómica.** Agrega potencias de X (X², X³…) para captar curvas con un modelo que sigue siendo lineal en sus coeficientes. El **grado** controla la flexibilidad: con grado bajo puede quedarse corto (underfitting) y con grado alto copia el ruido (overfitting). El grado se elige con validación cruzada: se sube mientras baje el error de validación.\n\n**Árboles de regresión.** Dividen los datos en regiones con preguntas («¿superficie < 77,5 m²?») y en cada hoja predicen el **promedio** de Y. Para elegir el corte, prueban todos y se quedan con el que más **reduce la varianza**. Son fáciles de interpretar y captan interacciones, pero sobreajustan si no se limitan (`max_depth`, `min_samples_leaf`), predicen en escalones y no extrapolan fuera del rango de entrenamiento.\n\n**Métricas de error**\n\n| Métrica | Qué mide |\n|---|---|\n| MAE | Promedio del error absoluto. Menos sensible a los atípicos. |\n| MSE | Promedio del error al cuadrado. Castiga más los errores grandes y está en unidades al cuadrado. |\n| RMSE | Raíz del MSE. Vuelve a las unidades de Y; es la más usada. |\n| R² | Proporción de la variación de Y que explica el modelo. |\n\nEjemplo: valores reales 10, 12, 15 y 20; predicciones 11, 12, 13 y 22. Los errores son −1, 0, 2 y −2.\nMAE = (1 + 0 + 2 + 2) / 4 = **1,25**. MSE = (1 + 0 + 4 + 4) / 4 = **2,25**. RMSE = √2,25 = **1,5**. R² = 1 − 9 / 56,75 = **0,84**.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "Querés predecir si un alumno aprueba (sí o no) según sus horas de estudio. ¿Qué modelo usás?",
+       "opciones": [
+        "Regresión lineal simple",
+        "Regresión polinómica de grado 10",
+        "Un árbol de regresión",
+        "Regresión logística"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Valores reales: 100, 120 y 140. Predicciones: 110, 120 y 125. ¿Cuál es el MAE?",
+       "opciones": [
+        "8,33",
+        "108,33",
+        "10,41",
+        "5"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Actividades: Modelos de regresión",
+     "minutos": 20,
+     "contenido": "Actividades de práctica de la unidad, de la más simple a la más compleja. Las de opción múltiple se corrigen al instante; en la abierta recibís una devolución según el criterio del docente.\n\n**Caso.** Una inmobiliaria quiere predecir el valor del alquiler de departamentos con cuatro variables: superficie, cantidad de ambientes, antigüedad y distancia al centro.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "En el modelo de la inmobiliaria, el coeficiente de la superficie es 4.500. ¿Qué significa?",
+       "opciones": [
+        "Que cada m² adicional se asocia con $4.500 más de alquiler, con las demás variables constantes",
+        "Que un departamento de 0 m² cuesta $4.500",
+        "Que la superficie causa el 45 % del precio",
+        "Que el error del modelo es de $4.500"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Superficie y ambientes tienen una correlación de 0,9. ¿Qué problema puede aparecer?",
+       "opciones": [
+        "Multicolinealidad: coeficientes inestables y difíciles de interpretar",
+        "Underfitting seguro",
+        "Data leakage",
+        "Un R² negativo en train"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Al pasar de grado 2 a grado 10 en una regresión polinómica, el error de train baja pero el de validación sube. ¿Qué hacés?",
+       "opciones": [
+        "Elijo grado 10 porque tiene menos error en train",
+        "Sigo subiendo el grado",
+        "Me quedo con el grado de menor error de validación, porque el 10 sobreajusta",
+        "Evalúo con el test para decidir"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "El dueño quiere saber «por cuánta plata se equivoca el modelo, en promedio». ¿Qué métrica le reportás?",
+       "opciones": [
+        "R²",
+        "MSE",
+        "AUC",
+        "MAE o RMSE, en pesos"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      },
+      {
+       "tipo": "abierta",
+       "enunciado": "Explicá qué problema puede traer usar superficie y ambientes juntas en una regresión lineal múltiple, cómo lo detectarías y dos formas de resolverlo. Después decí qué métrica de error le mostrarías al dueño de la inmobiliaria y por qué.",
+       "opciones": [],
+       "correcta": null,
+       "criterio": "Identifica multicolinealidad: efectos difíciles de separar y coeficientes inestables o con signo inesperado. La detecta con una correlación alta o un VIF mayor que 10. Propone dos soluciones entre quitar una variable, combinarlas en un índice, usar PCA o regularizar (Ridge o Lasso). Elige MAE o RMSE porque están en pesos y se entienden; si menciona atípicos, prefiere MAE."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "titulo": "Redes neuronales",
+   "objetivo": "Entender cómo calcula una neurona artificial, por qué hacen falta capas ocultas y cómo aprende una red.",
+   "clases": [
+    13
+   ],
+   "lecciones": [
+    {
+     "titulo": "De la neurona al perceptrón multicapa",
+     "minutos": 15,
+     "contenido": "Una neurona biológica recibe señales por las dendritas, las combina en el cuerpo celular y, si superan un umbral, se «dispara» y manda la señal por el axón. La **neurona artificial** toma esa idea, sin copiar la biología:\n\n```\nz = w₁·x₁ + w₂·x₂ + … + wₙ·xₙ + b\ny = f(z)\n```\n\nLas **entradas** x son los valores de las features; los **pesos** w dicen cuánto importa cada una y son lo que la red aprende; el **bias** b corre el umbral; y la **función de activación** f transforma z en la salida.\n\n**Un perceptrón cotidiano: ¿salgo a correr?** Tres preguntas de sí (1) o no (0): no llueve (peso 4), tengo tiempo (peso 3) y viene un amigo (peso 1), con bias −5. Salgo si z > 0.\n\n- No llueve y tengo tiempo: 4 + 3 − 5 = 2 → **salgo**.\n- No llueve y viene un amigo: 4 + 1 − 5 = 0 → no salgo.\n- Tengo tiempo y viene un amigo: 3 + 1 − 5 = −1 → no salgo.\n\n**El límite de una sola neurona.** Un perceptrón traza una sola recta para separar los casos. Alcanza para AND y OR, pero no para **XOR** (vale 1 cuando las entradas son distintas): ninguna recta deja a los dos 1 del mismo lado. Minsky y Papert lo mostraron en 1969, y las redes quedaron en pausa hasta 1986.\n\n**Perceptrón multicapa (MLP).** Tiene una capa de entrada, una o más **capas ocultas** y una capa de salida. Es **densa** (cada neurona se conecta con todas las de la capa anterior) y **feedforward** (la señal va siempre hacia adelante). Con una capa oculta, dos neuronas trazan dos rectas y la salida las combina: así se resuelve XOR. Con muchas capas ocultas, la red es **profunda**.\n\nEl **teorema de aproximación universal** (Cybenko, 1989) dice que una red con una capa oculta y suficientes neuronas puede aproximar cualquier función continua. Pero no dice cuántas neuronas hacen falta, ni que el entrenamiento encuentre esos pesos, ni que la red generalice. Y hace falta una activación **no lineal**: sin ella, apilar capas da otra función lineal.\n\n**Seis fechas:** 1943, la neurona lógica (McCulloch y Pitts); 1958, el perceptrón (Rosenblatt); 1969, el límite de XOR; 1986, backpropagation; 2012, AlexNet gana ImageNet; 2017, el Transformer, base de los modelos de lenguaje.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "Una neurona tiene entradas x = (1, 0, 1), pesos w = (2, −1, 3) y bias −4. Si sale 1 cuando z > 0, ¿qué devuelve?",
+       "opciones": [
+        "z = 5 y sale 1",
+        "z = −1 y sale 0",
+        "z = 1 y sale 1",
+        "z = 0 y sale 0"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Por qué un perceptrón de una sola neurona no puede resolver XOR?",
+       "opciones": [
+        "Porque XOR tiene demasiados datos",
+        "Porque los casos de XOR no se pueden separar con una sola recta",
+        "Porque XOR necesita variables continuas",
+        "Porque le falta el bias"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Cómo aprende una red",
+     "minutos": 15,
+     "contenido": "**Funciones de activación**\n\n```\nsigmoide(z) = 1 / (1 + e^(−z))\ntanh(z)     = 2 · sigmoide(2z) − 1\nReLU(z)     = máx(0, z)\n```\n\n| Función | Rango | Uso típico |\n|---|---|---|\n| Sigmoide | 0 a 1 | Salida de una clasificación binaria |\n| tanh | −1 a 1 | Capas ocultas, redes recurrentes |\n| ReLU | 0 a infinito | Capas ocultas: la opción por defecto |\n| Softmax | 0 a 1, y suman 1 | Salida de una clasificación en varias clases |\n\n**Pérdida.** Entrenar es buscar los pesos que hacen que la red se equivoque lo menos posible. El error se mide con una **función de pérdida**: el MSE en regresión y la **entropía cruzada** en clasificación.\n\n**Parámetros e hiperparámetros.** Los **parámetros** (pesos y bias) los aprende la red. Los **hiperparámetros** (capas, neuronas, learning rate, tamaño del batch, epochs) los elige quien la diseña. Una capa densa con 64 entradas y 32 neuronas tiene 64 × 32 + 32 = 2.080 parámetros.\n\n**Gradient descent.** Se parte de pesos al azar, se mide la pérdida y se da un paso en la dirección en la que baja. El largo del paso es el **learning rate**: si es muy chico, aprende lento; si es muy grande, se descontrola.\n\n**Epoch, batch e iteración.** La red mira los ejemplos de a grupos (**batches**) y corrige los pesos después de cada uno (una **iteración**). Una **epoch** es una vuelta completa por el train. Iteraciones por epoch = ejemplos ÷ tamaño del batch.\n\n**Backpropagation.** Para dar el paso hay que saber cuánto influyó cada peso en el error. Después de la predicción (la ida), el error viaja **hacia atrás**, capa por capa, con la regla de la cadena, y cada peso recibe su parte de la culpa. Con eso, gradient descent da el paso.\n\n**En la práctica** nadie programa esto a mano: se usan PyTorch, TensorFlow, JAX, Keras o, para redes chicas, `MLPClassifier` de scikit-learn. Para otros tipos de datos hay otras arquitecturas: **CNN** para imágenes, **RNN y LSTM** para secuencias y **Transformers** para texto (son la base de los modelos de lenguaje). Con datos tabulares chicos, un Random Forest o un gradient boosting suelen ganarle a una red.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "Con 12.000 ejemplos de entrenamiento y batches de 100, ¿cuántas iteraciones hay en una epoch?",
+       "opciones": [
+        "100",
+        "12.000",
+        "120",
+        "1.200"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Una capa densa recibe 20 entradas y tiene 8 neuronas. ¿Cuántos parámetros entrena?",
+       "opciones": [
+        "168",
+        "160",
+        "28",
+        "176"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Actividades: Redes neuronales",
+     "minutos": 20,
+     "contenido": "Actividades de práctica de la unidad, de la más simple a la más compleja. Las de opción múltiple se corrigen al instante; en la abierta recibís una devolución según el criterio del docente.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Qué función de activación se usa por defecto en las capas ocultas?",
+       "opciones": [
+        "Sigmoide",
+        "ReLU",
+        "Softmax",
+        "Ninguna: las capas ocultas son lineales"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Para clasificar fotos de prendas en 10 categorías, la capa de salida tiene…",
+       "opciones": [
+        "Una neurona con sigmoide",
+        "10 neuronas con ReLU",
+        "10 neuronas con softmax",
+        "Una neurona sin activación"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Durante el entrenamiento, la pérdida sube y baja sin control y nunca se estabiliza. ¿Qué hiperparámetro revisás primero?",
+       "opciones": [
+        "La cantidad de epochs",
+        "La cantidad de features",
+        "El random_state",
+        "El learning rate, que puede ser demasiado grande"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Qué hace backpropagation?",
+       "opciones": [
+        "Calcula cuánto influyó cada peso en el error, de la salida hacia la entrada",
+        "Elige la cantidad de capas de la red",
+        "Mezcla los ejemplos entre epochs",
+        "Escala las variables de entrada"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "abierta",
+       "enunciado": "Un banco quiere predecir si un cliente acepta un préstamo con su edad, ingreso, provincia, cantidad de productos y antigüedad. Compará cómo prepararías los datos para un árbol de decisión y para una red neuronal (MLP), y qué esperarías de cada uno en interpretabilidad y en resultados.",
+       "opciones": [],
+       "correcta": null,
+       "criterio": "Para el árbol: imputa faltantes y codifica las categóricas (provincia), sin necesidad de escalar. Para la MLP: imputa, aplica one-hot y escala las numéricas, todo dentro de un pipeline ajustado solo con train. Compara: el árbol se explica con reglas y la MLP no; con datos tabulares chicos, el árbol o un ensamble pueden rendir igual o mejor. Evalúa los dos con la misma partición y las mismas métricas (matriz de confusión, recall, precision o F1)."
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "titulo": "Práctica integradora",
+   "objetivo": "Recorrer un proyecto completo, del archivo crudo a un modelo evaluado, y comparar técnicas en igualdad de condiciones.",
+   "clases": [
+    15
+   ],
+   "lecciones": [
+    {
+     "titulo": "Un proyecto de punta a punta",
+     "minutos": 15,
+     "contenido": "Una práctica integradora junta todo el curso en un solo problema. Por ejemplo: una billetera virtual quiere anticipar qué usuarios van a dejar de usarla (**churn**) para ofrecerles un beneficio a tiempo. Es una **clasificación binaria supervisada**, y solo 1 de cada 4 usuarios se va.\n\n**Reglas para comparar técnicas en forma justa:** mismos datos, misma partición (80/20 estratificada, con `random_state` fijo), misma validación (5 folds estratificados) y misma métrica principal. El test se usa **una sola vez**.\n\n**Las cinco etapas**\n\n1. **ETL.** Leer el archivo y revisar los tipos: números guardados como texto (coma decimal, espacios) y categorías escritas de varias formas («si», « Sí », «SI»). Se corrigen y se guarda una versión prolija.\n2. **Calidad.** Para cada problema: detectarlo, decidir qué hacer y dejarlo escrito. Duplicados exactos, se eliminan. Filas sin la variable objetivo, se eliminan. Códigos imposibles (una antigüedad de 999 meses), se pasan a nulo. Los faltantes se imputan **dentro del pipeline**, con valores calculados solo con train.\n3. **Feature engineering.** Pasar el target y las variables sí/no a 1/0, sacar el ID, crear variables nuevas (cantidad de servicios, gasto promedio, antigüedad en tramos) y, en el pipeline, aplicar one-hot a las categóricas y escalar las numéricas.\n4. **Modelo.** Primero, una **vara mínima**: un modelo que siempre dice «no se va» acierta el 75 % y tiene F1 = 0. Después, la técnica con sus valores por defecto y validación cruzada; una búsqueda chica de hiperparámetros (`GridSearchCV` con `scoring=\"f1\"`); y, si la técnica lo permite, `class_weight=\"balanced\"`.\n5. **Evaluación.** Una sola medición en el test y una ficha igual para todos: técnica, hiperparámetros, F1 en validación y en test, recall, precision, accuracy y AUC.\n\n**Preguntas para la puesta en común:** ¿la técnica con mejor F1 es también la de mejor AUC? ¿Qué pasó con el recall al usar `class_weight`? ¿Por qué el modelo que siempre dice «no» tiene buena accuracy y no sirve? ¿Elegirían la técnica con mejor F1 o la que mejor se puede explicar?",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "Solo 1 de cada 4 usuarios se va. Un modelo que siempre predice «no se va», ¿qué accuracy y qué F1 tiene?",
+       "opciones": [
+        "75 % y F1 = 0",
+        "25 % y F1 = 0,25",
+        "75 % y F1 = 0,75",
+        "100 % y F1 = 1"
+       ],
+       "correcta": 0,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "La columna de antigüedad tiene algunos valores de 999 meses. ¿Qué conviene hacer?",
+       "opciones": [
+        "Dejarlos: son clientes muy fieles",
+        "Pasarlos a nulo e imputarlos dentro del pipeline",
+        "Reemplazarlos por 999 también en el test",
+        "Borrar la columna entera"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      }
+     ]
+    },
+    {
+     "titulo": "Actividades: Práctica integradora",
+     "minutos": 20,
+     "contenido": "Actividades de práctica de la unidad, de la más simple a la más compleja. Las de opción múltiple se corrigen al instante; en la abierta recibís una devolución según el criterio del docente.",
+     "ejercicios": [
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Por qué los faltantes se imputan dentro del pipeline y no con la mediana de todo el dataset?",
+       "opciones": [
+        "Porque es más rápido",
+        "Porque si la mediana se calcula con todos los datos, el test se filtra en el entrenamiento",
+        "Porque la mediana no sirve para imputar",
+        "Porque así se eliminan los duplicados"
+       ],
+       "correcta": 1,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "¿Qué métrica principal tiene sentido para comparar técnicas en este problema desbalanceado?",
+       "opciones": [
+        "Accuracy",
+        "R²",
+        "F1 de la clase que se va",
+        "MSE"
+       ],
+       "correcta": 2,
+       "criterio": ""
+      },
+      {
+       "tipo": "opcion",
+       "enunciado": "Un equipo eligió sus hiperparámetros mirando el resultado en el test. ¿Qué problema tiene?",
+       "opciones": [
+        "Ninguno: es lo habitual",
+        "Que el modelo queda con underfitting",
+        "Que no puede calcular el AUC",
+        "Que su resultado en el test ya no es una medición justa: usó el test para decidir"
+       ],
+       "correcta": 3,
+       "criterio": ""
+      },
+      {
+       "tipo": "abierta",
+       "enunciado": "La técnica A es una regresión logística con F1 = 0,62 y la técnica B, un gradient boosting con F1 = 0,64 después de probar 12 combinaciones de hiperparámetros. ¿Cuál le recomendarías a la billetera virtual y por qué? Tené en cuenta la diferencia de rendimiento, la explicabilidad y el costo de los errores.",
+       "opciones": [],
+       "correcta": null,
+       "criterio": "Compara la diferencia de F1 (chica) con lo que se gana en explicabilidad y simplicidad. Justifica la elección según el negocio: si hay que explicar a quién se contacta y por qué, o si la diferencia no se sostiene en validación, la logística puede ser preferible; si cada baja evitada vale mucho y la mejora se sostiene, el boosting. Menciona el costo de los falsos negativos (usuarios que se van sin aviso) y de los falsos positivos (beneficios dados de más)."
+      }
+     ]
+    }
+   ]
+  }
+ ]
+}

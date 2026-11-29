@@ -13,6 +13,7 @@ Producto de Oblicua Labs, el venture studio de Valentino. Apunt√° es capacitaci√
 - API: `cd api && uvicorn app.main:app --reload --port 8001`
 - Tests: `cd api && pytest` (tienen que pasar antes de dar algo por terminado)
 - Web: `cd web && npm run dev`; antes de terminar, `npm run build`
+- Borrador de Ciencia de datos (UADE), sin gastar IA: `cd api && python scripts/cargar_curso.py --recorrido cursos/ciencia-de-datos-uade.json --carpeta-material <carpeta con las clases>`. Las presentaciones son del docente: no se suben al repositorio.
 
 ## Reglas del producto
 

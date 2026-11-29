@@ -68,8 +68,10 @@ api/
     tutor.py        tutor limitado al material aprobado, con fuentes
     correccion.py   corrección de ejercicios
     texto.py        búsqueda BM25 sobre las lecciones
+    recorrido.py    recorridos ya escritos en JSON, para cargarlos sin gastar IA
+  cursos/ciencia-de-datos-uade.json  borrador de Ciencia de datos (UADE): 12 unidades, 37 lecciones, 109 actividades
   scripts/prueba_real.py  prueba con Claude, con costo estimado y confirmación
-  scripts/cargar_curso.py carga una materia desde el programa y el material de cada unidad, en borrador
+  scripts/cargar_curso.py carga una materia en borrador: desde un recorrido JSON o desde el programa, con su material
   tests/
 web/
   app/              inicio (entrada de estudiantes y docentes), docente (cursos, recorrido, tablero) y estudiante

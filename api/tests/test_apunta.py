@@ -333,3 +333,45 @@ def test_dudas_de_la_semana(cliente):
     assert r["origen"] == "demo" and r["preguntas"] >= 3
     assert 1 <= len(r["dudas"]) <= 3 and r["dudas"][0]["preguntas"] >= 1
     assert cliente.post(f"/api/cursos/{curso_id}/dudas-semana", headers=alumno).status_code == 401
+
+
+def test_recorrido_de_ciencia_de_datos(cliente):
+    """El borrador de Ciencia de datos (UADE) se carga sin IA, entero en borrador y con su material por clase."""
+    from pathlib import Path
+
+    from app import db
+    from app.recorrido import errores, leer, numero_de_clase, unidad_de_clase
+    from app.semilla import crear_curso
+
+    recorrido = leer(Path(__file__).resolve().parents[1] / "cursos" / "ciencia-de-datos-uade.json")
+    modulos = recorrido["modulos"]
+    assert len(modulos) == 12
+    for m in modulos:
+        # Lecciones con preguntas de repaso y, al final, una lección de actividades con una sola consigna abierta.
+        *lecciones, cierre = m["lecciones"]
+        assert lecciones and cierre["titulo"].startswith("Actividades:")
+        assert [e["tipo"] for e in cierre["ejercicios"]].count("abierta") == 1
+        assert all(e["tipo"] == "opcion" for lec in lecciones for e in lec["ejercicios"])
+
+    # Cada archivo de clase va a su unidad; el cronograma y las clases sin unidad quedan afuera.
+    assert numero_de_clase("Ciencia_de_Datos_-_Clase_8_1.pdf") == 8
+    assert numero_de_clase("Ciencia de Datos - Clase 10 Aprendizaje No Supervisado 2C2026 v2.pdf") == 10
+    assert numero_de_clase("CIENCIA_DE_DATOS_-_Jueves_TN.pdf") is None
+    assert unidad_de_clase(modulos, 5) == 4 and unidad_de_clase(modulos, 15) == 12
+    assert unidad_de_clase(modulos, 7) is None
+
+    malo = {**recorrido, "modulos": [{**modulos[0], "lecciones": [
+        {"titulo": "X", "contenido": "Y", "ejercicios": [{"tipo": "opcion", "enunciado": "¿?", "opciones": ["a", "b"],
+                                                          "correcta": 2}]}]}]}
+    assert errores(malo) == ["unidad 1, lección 1, ejercicio 1: «correcta» no es el índice de una opción"]
+
+    with db.sesion() as s:
+        curso = crear_curso(s, recorrido["nombre"], recorrido["institucion"], recorrido["programa"], modulos,
+                            recorrido["origen"], aprobadas=False)
+        s.commit()
+        curso_id, codigo = curso.id, curso.codigo
+    detalle = cliente.get(f"/api/cursos/{curso_id}", headers=como_docente(cliente)).json()
+    assert detalle["lecciones_aprobadas"] == 0
+    assert detalle["lecciones_total"] == sum(len(m["lecciones"]) for m in modulos)
+    vista = cliente.get("/api/alumno/curso", headers=como_alumno(cliente, alias="Caro", codigo=codigo)).json()
+    assert not [lec for m in vista["modulos"] for lec in m["lecciones"]]
