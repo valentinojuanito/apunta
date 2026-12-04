@@ -35,7 +35,8 @@ Las claves, el PIN y la conexión a la base se pegan en los paneles de Neon y Re
 **4. Ajustá las direcciones** si Render les puso otro nombre: `CORS_ORIGINS` en la API y `NEXT_PUBLIC_API_URL` en la web. La web se tiene que volver a publicar (*Manual Deploy*) cuando cambia esa variable.
 
 **5. Cargá el borrador de Ciencia de datos (UADE)** desde tu compu, sin gastar IA (ver la sección de abajo).
-- La salida tiene que decir 12 unidades, 37 lecciones y 109 actividades, y una línea por cada presentación con su unidad.
+- La salida dice «Curso «Ciencia de datos» de UADE cargado en borrador: 12 unidades y 37 lecciones» y el código para estudiantes. En «Material:» va una línea por presentación con su unidad, y en «No se cargaron:», lo que quedó afuera (el cronograma y el TP).
+- Las 109 actividades no aparecen en esa salida: se confirman con la consulta SQL de la sección de abajo, en el *SQL Editor* de Neon (tiene que dar 12, 37 y 109).
 - En el panel docente aparece en borrador.
 
 **6. Probá los dos accesos.** En la web, desde el celular: como estudiante con el código `DEMO26` y como docente con tu PIN.
@@ -94,6 +95,15 @@ python scripts\cargar_curso.py --recorrido cursos\ciencia-de-datos-uade.json --c
 ```
 
 3. Volvé a dejar `DATABASE_URL=sqlite:///./apunta.db` en `api\.env`, así las pruebas en tu compu no escriben en producción.
+4. En Neon, en *SQL Editor*, confirmá los totales. Tiene que dar 12 unidades, 37 lecciones y 109 actividades:
+
+```sql
+SELECT c.codigo,
+  (SELECT count(*) FROM modulos m WHERE m.curso_id = c.id) AS unidades,
+  (SELECT count(*) FROM lecciones l JOIN modulos m ON l.modulo_id = m.id WHERE m.curso_id = c.id) AS lecciones,
+  (SELECT count(*) FROM ejercicios e JOIN lecciones l ON e.leccion_id = l.id JOIN modulos m ON l.modulo_id = m.id WHERE m.curso_id = c.id) AS actividades
+FROM cursos c WHERE c.institucion = 'UADE';
+```
 
 Queda todo en borrador, con el material de cada clase en su unidad. Si lo corrés dos veces, la segunda no carga nada. Las presentaciones son material del docente: no las publiques en otro lado y, si él no quiere usarlas, borralas desde el panel.
 

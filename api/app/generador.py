@@ -11,6 +11,7 @@ import anthropic
 
 from .config import Config
 from .programa import ProgramaIlegible
+from .tutor import clasificar
 
 EJERCICIO = {
     "type": "object",
@@ -68,7 +69,8 @@ async def generar(nombre: str, programa: str, cfg: Config, pdf: bytes | None = N
         except Exception as e:  # el docente igual se lleva un borrador con las unidades
             if len(programa.strip()) < 10:
                 raise ProgramaIlegible("No se pudo leer el programa. Pegá el texto.") from e
-            motivo = str(e) if isinstance(e, ProgramaIlegible) else "la IA no respondió bien"
+            # El motivo real (clave inválida, sin saldo, sin conexión…), para no tener que adivinarlo.
+            motivo = str(e) if isinstance(e, ProgramaIlegible) else clasificar(e).motivo
             return _demo(programa), "demo", f"No se pudo armar con IA ({motivo}). Quedó un borrador simple con las unidades del programa."
     if len(programa.strip()) < 10:
         raise ProgramaIlegible("El PDF no tiene texto (parece un escaneo). Pegá el texto del programa.")

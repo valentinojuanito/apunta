@@ -21,7 +21,6 @@ import time
 from datetime import datetime, timezone
 
 import anthropic
-import httpx
 
 from .config import Config
 from .texto import Buscador, fragmentar, terminos
@@ -144,7 +143,7 @@ def cliente(cfg: Config) -> anthropic.AsyncAnthropic:
     loop = asyncio.get_running_loop()
     if _compartido is None or _compartido[0] is not loop or _compartido[1] != cfg.anthropic_api_key:
         nuevo = anthropic.AsyncAnthropic(api_key=cfg.anthropic_api_key, max_retries=REINTENTOS,
-                                         timeout=httpx.Timeout(TIMEOUT_INTENTO, connect=5.0))
+                                         timeout=anthropic.Timeout(TIMEOUT_INTENTO, connect=5.0))
         _compartido = (loop, cfg.anthropic_api_key, nuevo)
     return _compartido[2]
 

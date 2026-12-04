@@ -615,3 +615,41 @@ def test_resumen_que_falla_avisa_el_motivo(cliente, con_ia):
     con_ia(ClaudeFalso(error=error_de_api(401, "invalid x-api-key")))
     r = cliente.post(f"/api/cursos/{curso_id}/dudas-semana", headers=como_docente(cliente))
     assert r.status_code == 503 and "clave inválida" in r.json()["detail"]
+
+
+def test_el_cliente_real_usa_el_timeout_del_sdk(monkeypatch):
+    """Arma el cliente de verdad, sin red: el SDK rechaza un httpx.Timeout (usa httpx2) y eso tiraba «respuesta
+    inválida» en 0,0 s antes de mandar nada."""
+    import asyncio
+
+    from app import tutor
+    from app.config import config
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-prueba")
+    monkeypatch.setattr(tutor, "_compartido", None)
+
+    async def armar():
+        return tutor.cliente(config())
+
+    c = asyncio.run(armar())
+    assert (c.timeout.read, c.timeout.connect, c.max_retries) == (25.0, 5.0, 1)
+
+
+def test_el_aviso_del_recorrido_dice_por_que_fallo_la_ia(monkeypatch):
+    import asyncio
+
+    from app import generador
+    from app.config import config
+
+    class SinClaveValida:
+        def __init__(self, *args, **kwargs):
+            self.messages = self
+
+        async def create(self, **pedido):
+            raise error_de_api(401, "invalid x-api-key")
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-prueba")
+    monkeypatch.setattr(generador.anthropic, "AsyncAnthropic", SinClaveValida)
+    modulos, origen, aviso = asyncio.run(generador.generar("Datos", "Unidad 1. Datos.\nUnidad 2. Modelos.", config()))
+    assert origen == "demo" and modulos
+    assert "clave inválida" in aviso
