@@ -87,6 +87,62 @@ def test_bateria_corre_con_claude_falso(monkeypatch, tmp_path, capsys):
     assert "Para revisar:" in capsys.readouterr().out
 
 
+def test_bateria_sigue_si_falla_una_respuesta_y_corta_si_falla_la_clave(monkeypatch, tmp_path, capsys):
+    import anthropic
+    import httpx
+    import pytest
+
+    from app import tutor
+
+    class Falso:
+        def __init__(self, rechaza: tuple = (), sin_clave_desde: int | None = None):
+            self.messages, self.pedidos, self.rechaza, self.sin_clave_desde = self, [], rechaza, sin_clave_desde
+
+        async def create(self, **pedido):
+            self.pedidos.append(pedido)
+            n = len(self.pedidos)
+            if self.sin_clave_desde and n >= self.sin_clave_desde:
+                respuesta = httpx.Response(401, request=httpx.Request("POST", "https://api.anthropic.com/v1/messages"))
+                raise anthropic.AuthenticationError("invalid x-api-key", response=respuesta, body=None)
+            uso = SimpleNamespace(input_tokens=50, output_tokens=80, cache_creation_input_tokens=20_000 * (n == 1),
+                                  cache_read_input_tokens=20_000 * (n > 1))
+            if n in self.rechaza:
+                return SimpleNamespace(content=[SimpleNamespace(type="text", text="No puedo ayudar con eso.")],
+                                       usage=uso, stop_reason="refusal",
+                                       stop_details=SimpleNamespace(type="refusal", category="frontier_llm"))
+            datos = {"respuesta": "Pensá qué pasa con los falsos positivos.", "en_tema": True, "modo": "pista",
+                     "ejercicio": False, "lecciones": [pr.METRICAS]}
+            return SimpleNamespace(content=[SimpleNamespace(type="text", text=json.dumps(datos))], usage=uso,
+                                   stop_reason="end_turn")
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "clave-de-prueba")
+    lecciones, ejercicios, _ = pr.curso_uade()
+    archivo = tmp_path / "bateria.json"
+
+    # Un rechazo en la consulta 2 y otro en la última (la pregunta 30): quedan anotados y la batería sigue.
+    falso = Falso(rechaza=(2, 28))
+    monkeypatch.setattr(tutor, "cliente", lambda cfg: falso)
+    asyncio.run(bateria.correr(lecciones, ejercicios, archivo))
+    datos = json.loads(archivo.read_text(encoding="utf-8"))
+    fallas = [x for x in datos["preguntas"] if x["chequeo"] == "falla"]
+    assert len(datos["preguntas"]) == 30 and len(falso.pedidos) == 28
+    assert [(x["n"], x["falla"]["motivo"]) for x in fallas] == [(2, "Claude se negó a responder"),
+                                                                 (30, "Claude se negó a responder")]
+    assert "frontier_llm" in fallas[0]["falla"]["detalle"] and fallas[0]["costo_usd"] > 0
+    assert len(falso.pedidos[2]["messages"]) == 1, "la 3 seguía a la 2, que falló: va sin historial, como en el chat"
+    salida = capsys.readouterr().out
+    assert "La IA falló en: 2 (Claude se negó a responder), 30 (Claude se negó a responder)." in salida
+
+    # Una falla que se repetiría en todas (la clave): corta, y lo hecho queda en el archivo.
+    falso = Falso(sin_clave_desde=5)
+    monkeypatch.setattr(tutor, "cliente", lambda cfg: falso)
+    with pytest.raises(SystemExit):
+        asyncio.run(bateria.correr(lecciones, ejercicios, archivo))
+    datos = json.loads(archivo.read_text(encoding="utf-8"))
+    assert len(datos["preguntas"]) == 4 and len(falso.pedidos) == 5
+    assert "La IA no respondió: clave inválida" in capsys.readouterr().out
+
+
 def test_prueba_real_sin_recorrido_no_llama_a_sonnet(monkeypatch, capsys):
     from app import tutor
 

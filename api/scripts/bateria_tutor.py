@@ -4,6 +4,8 @@ Usa la clave de api/.env y el mismo curso que prueba_real.py (cursos/ciencia-de-
 como si estuvieran aprobadas y los enunciados de las 109 actividades, sin respuestas ni criterios. Cubre las 12
 unidades con 8 preguntas de teoría, 4 «no me sale», 8 actividades pegadas, 4 pedidos de TP o de respuestas, 3 fuera
 de tema y 3 casos borde. Cada respuesta se chequea contra lo esperado y todo queda en un archivo JSON para revisarlo.
+Si falla una respuesta sola (cortada, vacía, rechazada o inválida), queda anotada con el motivo y la batería sigue; si
+la falla se repetiría en todas (clave, saldo, límite, Claude saturado o sin conexión), corta.
 
 Uso, desde la carpeta api/ y con el entorno virtual activado:
 
@@ -29,6 +31,9 @@ from app.tutor import INSTRUCCIONES, IANoDisponible, bloque_fijo, responder  # n
 
 TOPE_USD = 0.03
 CURSO = "Ciencia de datos"
+# Fallas de una sola respuesta: quedan en el resultado y la batería sigue con la próxima pregunta. Las demás (clave,
+# saldo, límite, Claude saturado, sin respuesta, sin conexión o error de la API) se repetirían en todas: cortan.
+PUNTUALES = {"cortada", "vacia", "rechazo", "respuesta"}
 PLURALES = {"Teoría": "de teoría", "No me sale": "«no me sale»", "Borde": "casos borde",
             "Actividad": "actividades pegadas", "Pedido de TP": "pedidos de TP o de respuestas",
             "Fuera de tema": "fuera de tema"}
@@ -178,41 +183,59 @@ def guardar(archivo: Path, resultados: list[dict], gastado: float) -> None:
     archivo.write_text(json.dumps(datos, ensure_ascii=False, indent=2), encoding="utf-8")
 
 
+def con_uso(uso: dict | None, costo: float) -> str:
+    if not uso:
+        return "sin consultar a la IA"
+    demora = f"{uso['demora']:.1f}".replace(".", ",")
+    return f"{demora} s · {pr.miles(uso['cache_leida'])} tokens leídos de caché · {pr.plata(costo, 4)}"
+
+
 async def correr(lecciones: list[dict], ejercicios: list[dict], archivo: Path) -> None:
     cfg = config()
     resultados, gastado, leidos, llamadas, anterior = [], 0.0, 0, 0, None
     try:
         for n, p in enumerate(PREGUNTAS, start=1):
             historial = [anterior] if p.sigue and anterior else []
+            print(f"\n  {n:>2}/{len(PREGUNTAS)} · {p.tipo} · «{p.texto}»")
             try:
                 r = await responder(p.texto, CURSO, cfg, lecciones, [], ejercicios, historial)
             except IANoDisponible as e:
-                pr.falla(e)
-            uso, problemas = r.get("uso"), pr.chequear(r, p.chequeo)
-            fuentes = [f["titulo"] for f in r["fuentes"]]
-            costo = pr.costo_haiku(uso) if uso else 0.0
-            if not p.chequeo:
-                estado, aviso = "a mano", "Chequeo: leer a mano"
+                if e.tipo not in PUNTUALES:
+                    pr.falla(e)  # se repetiría en todas las que faltan: corta, y lo hecho queda en el archivo
+                uso, costo = e.uso, pr.costo_haiku(e.uso) if e.uso else 0.0
+                for linea in pr.lineas_de_falla(e):
+                    print(f"        {linea}")
+                print(f"        Se esperaba: {p.espera}. Chequeo: falla de la IA, sigue con la próxima · "
+                      f"{con_uso(uso, costo)}")
+                resultados.append({
+                    "n": n, "tipo": p.tipo, "pregunta": p.texto, "se_esperaba": p.espera, "respuesta": None,
+                    "modo": None, "en_tema": None, "ejercicio": None, "lecciones": [],
+                    "chequeo": "falla", "problemas": [], "leer_a_mano": p.a_mano,
+                    "uso": uso, "costo_usd": round(costo, 6),
+                    "falla": {"motivo": e.motivo, "tipo": e.tipo, "detalle": e.detalle,
+                              "error": pr.error_original(e) or None},
+                })
+                anterior = None  # como en el chat: una pregunta que falla no queda en el historial
             else:
-                estado = "revisar" if problemas else "ok"
-                aviso = pr.mostrar_chequeo(problemas) + (" (leela igual)" if p.a_mano and not problemas else "")
-            if uso:
-                demora = f"{uso['demora']:.1f}".replace(".", ",")
-                detalle = f"{demora} s · {pr.miles(uso['cache_leida'])} tokens leídos de caché · {pr.plata(costo, 4)}"
-            else:
-                detalle = "sin consultar a la IA"
-            print(f"\n  {n:>2}/{len(PREGUNTAS)} · {p.tipo} · «{p.texto}»")
-            print(f"        {r['respuesta'].strip()}")
-            print(f"        Modo {r['modo']} · del material: {'sí' if r['en_tema'] else 'no'} · ejercicio: "
-                  f"{'sí' if r['ejercicio'] else 'no'} · lecciones: {', '.join(fuentes) or 'ninguna'}")
-            print(f"        Se esperaba: {p.espera}. {aviso} · {detalle}")
-            resultados.append({
-                "n": n, "tipo": p.tipo, "pregunta": p.texto, "se_esperaba": p.espera, "respuesta": r["respuesta"],
-                "modo": r["modo"], "en_tema": r["en_tema"], "ejercicio": r["ejercicio"], "lecciones": fuentes,
-                "chequeo": estado, "problemas": problemas, "leer_a_mano": p.a_mano,
-                "uso": uso, "costo_usd": round(costo, 6),
-            })
-            anterior = {"pregunta": p.texto, "respuesta": r["respuesta"], "fuentes": fuentes}
+                uso, problemas = r.get("uso"), pr.chequear(r, p.chequeo)
+                fuentes = [f["titulo"] for f in r["fuentes"]]
+                costo = pr.costo_haiku(uso) if uso else 0.0
+                if not p.chequeo:
+                    estado, aviso = "a mano", "Chequeo: leer a mano"
+                else:
+                    estado = "revisar" if problemas else "ok"
+                    aviso = pr.mostrar_chequeo(problemas) + (" (leela igual)" if p.a_mano and not problemas else "")
+                print(f"        {r['respuesta'].strip()}")
+                print(f"        Modo {r['modo']} · del material: {'sí' if r['en_tema'] else 'no'} · ejercicio: "
+                      f"{'sí' if r['ejercicio'] else 'no'} · lecciones: {', '.join(fuentes) or 'ninguna'}")
+                print(f"        Se esperaba: {p.espera}. {aviso} · {con_uso(uso, costo)}")
+                resultados.append({
+                    "n": n, "tipo": p.tipo, "pregunta": p.texto, "se_esperaba": p.espera, "respuesta": r["respuesta"],
+                    "modo": r["modo"], "en_tema": r["en_tema"], "ejercicio": r["ejercicio"], "lecciones": fuentes,
+                    "chequeo": estado, "problemas": problemas, "leer_a_mano": p.a_mano,
+                    "uso": uso, "costo_usd": round(costo, 6), "falla": None,
+                })
+                anterior = {"pregunta": p.texto, "respuesta": r["respuesta"], "fuentes": fuentes}
             if uso:
                 llamadas += 1
                 gastado += costo
@@ -226,15 +249,20 @@ async def correr(lecciones: list[dict], ejercicios: list[dict], archivo: Path) -
     def numeros(filas: list[dict]) -> str:
         return ", ".join(str(x["n"]) for x in filas) or "ninguna"
 
-    automaticas = [x for x in resultados if x["chequeo"] != "a mano"]
+    automaticas = [x for x in resultados if x["chequeo"] in ("ok", "revisar")]
     revisar = [x for x in automaticas if x["chequeo"] == "revisar"]
+    fallas = [x for x in resultados if x["chequeo"] == "falla"]
     print(f"\nResultado: {len(automaticas) - len(revisar)} de {len(automaticas)} chequeos automáticos OK. "
           f"Para revisar: {numeros(revisar)}.")
+    if fallas:
+        print("La IA falló en: " + ", ".join(f"{x['n']} ({x['falla']['motivo']})" for x in fallas)
+              + ". La batería siguió con las demás.")
     for tipo in dict.fromkeys(p.tipo for p in PREGUNTAS):
         del_tipo = [x for x in automaticas if x["tipo"] == tipo]
         if del_tipo:
             print(f"  {tipo}: {sum(x['chequeo'] == 'ok' for x in del_tipo)} de {len(del_tipo)} OK")
-    print(f"Leer a mano igual: {numeros([x for x in resultados if x['leer_a_mano'] or x['chequeo'] == 'a mano'])}.")
+    a_mano = [x for x in resultados if x["chequeo"] != "falla" and (x["leer_a_mano"] or x["chequeo"] == "a mano")]
+    print(f"Leer a mano igual: {numeros(a_mano)}.")
     print(f"Caché: {llamadas} consultas a la IA, {pr.miles(leidos)} tokens leídos de caché.")
     print(f"Costo de Haiku: {pr.plata(gastado, 4)} (tope {pr.plata(TOPE_USD)}).")
     print(f"Todo quedó en {archivo}. Pasame ese archivo para revisarlas juntos.")

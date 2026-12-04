@@ -48,7 +48,9 @@ from app.tutor import INSTRUCCIONES, IANoDisponible, bloque_fijo, responder  # n
 SONNET = {"entrada": 2.0, "salida": 10.0}
 HAIKU = {"entrada": 0.10, "cache_1h": 0.20, "cache_leida": 0.01, "salida": 0.50}  # prompts de hasta 100.000 tokens
 MODELOS = ("claude-sonnet-5-5", "claude-haiku-5-5")  # los precios de arriba son de estos dos
-CARACTERES_POR_TOKEN = 3  # estimación conservadora: en castellano suele dar entre 3,5 y 4
+# Medido con Haiku 5.5 en el curso de UADE: unos 2,3 caracteres por token (75.500 caracteres, ~33.400 tokens).
+# 2,2 deja un poco de margen para que la estimación no quede corta.
+CARACTERES_POR_TOKEN = 2.2
 TOKENS_POR_PAGINA = 3000  # PDF escaneado: Claude lo lee como imagen, entre 1.500 y 3.000 tokens por página
 SALIDA_RECORRIDO, SALIDA_TUTOR, SALIDA_CORRECCION = 16_000, 800, 500
 TOPE_USD = 0.18
@@ -208,18 +210,30 @@ def mostrar_uso(uso: dict) -> str:
             f"{plata(costo_haiku(uso), 4)}")
 
 
-def falla(e: IANoDisponible) -> None:
-    demora = f"{e.demora:.1f}".replace(".", ",")
-    detalle = ""
-    if e.detalle:  # la parada, los bloques y los tokens, sin el texto
-        detalle += f"\nCómo terminó la respuesta: {e.detalle}"
+def error_original(e: IANoDisponible) -> str:
+    """El error de Python que causó la falla y dónde pasó, para no tener que adivinarlo («» si no hay)."""
     causa = e.__cause__
-    if causa is not None:  # el error original y dónde pasó, para no tener que adivinarlo
-        ultimo = traceback.extract_tb(causa.__traceback__)[-1:]
-        lugar = f" ({Path(ultimo[0].filename).name}, línea {ultimo[0].lineno})" if ultimo else ""
-        detalle += f"\nError original{lugar}: {type(causa).__name__}: {str(causa)[:300]}"
-    salir(f"La IA no respondió: {e.motivo} (tipo {e.tipo}, código {e.codigo or '-'}, {demora} s). "
-          f"No se siguió con la prueba.{detalle}")
+    if causa is None:
+        return ""
+    ultimo = traceback.extract_tb(causa.__traceback__)[-1:]
+    lugar = f" ({Path(ultimo[0].filename).name}, línea {ultimo[0].lineno})" if ultimo else ""
+    return f"Error original{lugar}: {type(causa).__name__}: {str(causa)[:300]}"
+
+
+def lineas_de_falla(e: IANoDisponible) -> list[str]:
+    """El motivo con la demora y, si los hay, cómo terminó la respuesta (sin el texto) y el error original."""
+    demora = f"{e.demora:.1f}".replace(".", ",")
+    lineas = [f"La IA no respondió: {e.motivo} (tipo {e.tipo}, código {e.codigo or '-'}, {demora} s)."]
+    if e.detalle:
+        lineas.append(f"Cómo terminó la respuesta: {e.detalle}")
+    if error_original(e):
+        lineas.append(error_original(e))
+    return lineas
+
+
+def falla(e: IANoDisponible) -> None:
+    primera, *resto = lineas_de_falla(e)
+    salir("\n".join([f"{primera} No se siguió con la prueba.", *resto]))
 
 
 async def armar_recorrido(nombre: str, programa: str, pdf: bytes | None, cfg: Config) -> None:

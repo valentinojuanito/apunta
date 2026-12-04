@@ -99,13 +99,15 @@ Después de la prueba de USD 0,18, y solo si dio bien. Usa el mismo curso de UAD
 Para ver las 30 preguntas con su lección y el costo máximo, sin consultar nada:
 
 ```
-python scripts\bateria_tutor.py --plan
+python -X utf8 scripts\bateria_tutor.py --plan
 ```
 
 Para correrlas (pide `SI` antes de gastar):
 
 ```
-python scripts\bateria_tutor.py
+python -X utf8 scripts\bateria_tutor.py
 ```
 
-Cada respuesta muestra un **Chequeo** como en la prueba anterior. Al final, el resumen por tipo, cuáles revisar, cuáles leer a mano igual, la caché y el costo. Todo queda en `bateria-tutor-AAAAMMDD-HHMM.json` dentro de `api\`: ese archivo es el que conviene revisar (no se sube a GitHub).
+Cada respuesta muestra un **Chequeo** como en la prueba anterior. Si una respuesta sola falla (cortada, vacía, rechazada o inválida), queda anotada con el motivo y cómo terminó, y la batería sigue con la próxima; si la falla se repetiría en todas (clave, saldo, límite, Claude saturado o sin conexión), corta. Al final, el resumen por tipo, cuáles revisar, en cuáles falló la IA, cuáles leer a mano igual, la caché y el costo. Todo queda en `bateria-tutor-AAAAMMDD-HHMM.json` dentro de `api\`, aunque corte: ese archivo es el que conviene revisar (no se sube a GitHub).
+
+Lo esperable son unos USD 0,02: el curso ocupa unos 33.400 tokens (medido en la prueba real: ~2,3 caracteres por token), se escribe una vez en la caché (unos USD 0,007) y las otras 27 consultas lo leen por unos USD 0,0003 cada una, más las respuestas.
