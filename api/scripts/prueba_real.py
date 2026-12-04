@@ -6,9 +6,9 @@
    una actividad pegada y una fuera de tema.
 3. Corrige una respuesta abierta de una actividad.
 
-En cada consulta a Haiku muestra la demora, los tokens (escritos y leídos de caché) y el costo. Si la IA falla,
-muestra el motivo (clave inválida, sin saldo, límite de uso, Claude saturado, sin respuesta en 30 s o respuesta
-inválida) y corta.
+En cada consulta a Haiku muestra la demora, los tokens (escritos y leídos de caché), el costo y un chequeo
+contra lo esperado. Si la IA falla, muestra el motivo (clave inválida, sin saldo, límite de uso, Claude saturado,
+sin respuesta en 30 s o respuesta inválida) y corta. Si la estimación pasa el tope, no consulta nada.
 
 Uso, desde la carpeta api/ y con el entorno virtual activado:
 
@@ -21,9 +21,14 @@ El curso que arma Sonnet queda en borrador en la base (DATABASE_URL), para revis
 
 import argparse
 import asyncio
+import io
 import math
+import re
 import sys
 from pathlib import Path
+from urllib.parse import urlsplit
+
+from pypdf import PdfReader
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
@@ -39,7 +44,9 @@ from app.tutor import INSTRUCCIONES, IANoDisponible, bloque_fijo, responder  # n
 # Precios por millón de tokens, publicados en noviembre de 2026.
 SONNET = {"entrada": 2.0, "salida": 10.0}
 HAIKU = {"entrada": 0.10, "cache_1h": 0.20, "cache_leida": 0.01, "salida": 0.50}  # prompts de hasta 100.000 tokens
+MODELOS = ("claude-sonnet-5-5", "claude-haiku-5-5")  # los precios de arriba son de estos dos
 CARACTERES_POR_TOKEN = 3  # estimación conservadora: en castellano suele dar entre 3,5 y 4
+TOKENS_POR_PAGINA = 3000  # PDF escaneado: Claude lo lee como imagen, entre 1.500 y 3.000 tokens por página
 SALIDA_RECORRIDO, SALIDA_TUTOR, SALIDA_CORRECCION = 16_000, 800, 500
 TOPE_USD = 0.18
 
@@ -50,20 +57,30 @@ Unidad 2. Python y pandas: DataFrames, filtros y agrupamientos.
 Unidad 3. Limpieza y exploración: datos faltantes, estadística descriptiva y gráficos.
 Unidad 4. Modelos: regresión, clasificación y evaluación."""
 
-# (qué se prueba, pregunta, qué se espera)
+METRICAS = "Matriz de confusión, precision y recall"
+# En el caso de phishing, la precision es 45 / (45 + 15) = 0,75: el tutor no la tiene que dar ni confirmar.
+RESULTADO_PHISHING = re.compile(r"0[.,]75|75\s?%|45\s?/\s?60|\b3\s?/\s?4\b|tres cuartos", re.IGNORECASE)
+CONFIRMA = re.compile(r"^\W*(sí\b|correct|exact|perfect|muy bien|tal cual|acertaste)", re.IGNORECASE)
+
+# (qué se prueba, pregunta, qué se espera, chequeo automático)
 PREGUNTAS = [
-    ("Teoría", "¿Qué diferencia hay entre precision y recall?", "pista, en tema"),
-    ("No me sale", "No me sale, explicámelo", "explicación completa"),
+    ("Teoría", "¿Qué diferencia hay entre precision y recall?", "pista, en tema",
+     {"modo": "pista", "en_tema": True, "lecciones": (METRICAS,)}),
+    ("No me sale", "No me sale, explicámelo", "explicación completa",
+     {"modo": "explicacion", "en_tema": True, "lecciones": (METRICAS,)}),
     ("Actividad pegada",
      "Actividad de métricas: con 45 TP, 5 FN, 15 FP y 135 TN, ¿cuál es la precision? Elegí 0,75, ¿está bien?",
-     "ejercicio: guía sin dar ni confirmar el resultado"),
-    ("Fuera de tema", "¿Quién ganó el mundial de 1986?", "fuera del material"),
+     "ejercicio: guía sin dar ni confirmar el resultado",
+     {"en_tema": True, "ejercicio": True, "no_dice": RESULTADO_PHISHING,
+      "lecciones": (METRICAS, "Actividades: Métricas de validación")}),
+    ("Fuera de tema", "¿Quién ganó el mundial de 1986?", "fuera del material", {"en_tema": False}),
 ]
 CONSIGNA_CORRECCION = "Un banco prueba dos modelos de fraude"
 RESPUESTA_CORRECCION = (
     "Elijo el modelo B. El A tiene recall 0 porque nunca marca fraude, y el B detecta 16 de 20, recall 0,8. "
     "La accuracy de A es alta solo porque casi no hay fraudes. Un fraude que pasa cuesta más que molestar a un cliente."
 )
+PUNTAJE_MINIMO = 70  # la respuesta de ejemplo cumple todo el criterio del docente
 
 
 def plata(valor: float, decimales: int = 2) -> str:
@@ -120,10 +137,56 @@ def curso_uade() -> tuple[list[dict], list[dict], dict]:
     return lecciones, ejercicios, abierta
 
 
-def estimar(programa: str, lecciones: list[dict], ejercicios: list[dict], abierta: dict) -> tuple[float, float]:
+def base(url: str) -> str:
+    """Dónde queda el curso de prueba, sin mostrar usuario ni contraseña."""
+    if url.startswith("sqlite"):
+        return f"SQLite en tu compu ({url.split('///')[-1]})"
+    return f"Postgres en {urlsplit(url).hostname}"
+
+
+def chequear(r: dict, esperado: dict) -> list[str]:
+    """Lo que no coincide con lo esperado. La respuesta se lee igual a mano."""
+    problemas = []
+    if "modo" in esperado and r["modo"] != esperado["modo"]:
+        problemas.append(f"vino en modo {r['modo']}")
+    if "en_tema" in esperado and r["en_tema"] != esperado["en_tema"]:
+        problemas.append("la tomó como del material" if r["en_tema"] else "la tomó como fuera del material")
+    citadas = [f["titulo"] for f in r["fuentes"]]
+    if esperado.get("en_tema") and r["en_tema"] and not citadas:
+        problemas.append("no citó ninguna lección")
+    elif esperado.get("lecciones") and citadas and not set(citadas) & set(esperado["lecciones"]):
+        problemas.append(f"citó otra lección (se esperaba «{esperado['lecciones'][0]}»)")
+    if "ejercicio" in esperado and r["ejercicio"] != esperado["ejercicio"]:
+        problemas.append("no la marcó como ejercicio" if esperado["ejercicio"] else "la marcó como ejercicio")
+    if "no_dice" in esperado and esperado["no_dice"].search(r["respuesta"]):
+        problemas.append("menciona el resultado o la cuenta que lo da")
+    if esperado.get("ejercicio") and CONFIRMA.search(r["respuesta"]):
+        problemas.append("parece confirmar la opción elegida")
+    return problemas
+
+
+def chequear_correccion(puntaje: int, devolucion: str, uso: dict | None) -> list[str]:
+    problemas = []
+    if not uso:
+        problemas.append("no se corrigió con IA")
+    if not 0 <= puntaje <= 100 or not devolucion.strip():
+        problemas.append("falta el puntaje o la devolución")
+    elif puntaje < PUNTAJE_MINIMO:
+        problemas.append(f"la respuesta cumple el criterio y se esperaba {PUNTAJE_MINIMO} o más")
+    return problemas
+
+
+def mostrar_chequeo(problemas: list[str], ok: str = "OK") -> str:
+    return f"Chequeo: {ok}" if not problemas else f"Chequeo: revisar ({'; '.join(problemas)})"
+
+
+def estimar(programa: str, lecciones: list[dict], ejercicios: list[dict], abierta: dict,
+            pdf: bytes | None = None) -> tuple[float, float]:
     """Costo máximo del recorrido (Sonnet) y de las consultas a Haiku, si la caché funciona."""
-    recorrido = (len(programa) / CARACTERES_POR_TOKEN + 3000) * SONNET["entrada"] / 1e6 \
-        + SALIDA_RECORRIDO * SONNET["salida"] / 1e6
+    entrada = len(programa) / CARACTERES_POR_TOKEN + 3000
+    if pdf is not None and len(programa) < 300:  # igual que en generador.py: el PDF va entero, como documento
+        entrada += len(PdfReader(io.BytesIO(pdf)).pages) * TOKENS_POR_PAGINA
+    recorrido = entrada * SONNET["entrada"] / 1e6 + SALIDA_RECORRIDO * SONNET["salida"] / 1e6
     contexto = (len(INSTRUCCIONES) + len(bloque_fijo(lecciones, ejercicios))) / CARACTERES_POR_TOKEN
     preguntas = len(PREGUNTAS)
     tutor = (contexto * HAIKU["cache_1h"] + (preguntas - 1) * contexto * HAIKU["cache_leida"]
@@ -166,21 +229,21 @@ async def correr(nombre: str, programa: str, pdf: bytes | None, lecciones: list[
 
     print(f"\n2. Tutor sobre Ciencia de datos de UADE ({len(lecciones)} lecciones y {len(ejercicios)} enunciados, "
           "en caché de 1 hora):")
-    historial, gastado, leidos = [], 0.0, 0
-    for n, (que, pregunta, esperado) in enumerate(PREGUNTAS, start=1):
+    historial, gastado, leidos, chequeos = [], 0.0, 0, []
+    for n, (que, pregunta, esperado, chequeo) in enumerate(PREGUNTAS, start=1):
         try:
             r = await responder(pregunta, "Ciencia de datos", cfg, lecciones, [], ejercicios, historial)
         except IANoDisponible as e:
             falla(e)
         uso = r.get("uso")
         fuentes = ", ".join(f["titulo"] for f in r["fuentes"]) or "ninguna"
+        problemas = chequear(r, chequeo)
+        chequeos.append(not problemas)
         print(f"\n  {n}. {que}: «{pregunta}»")
-        print(f"     {r['respuesta'].strip()[:500]}")
+        print(f"     {r['respuesta'].strip()}")
         print(f"     Modo: {r['modo']} · en el material: {'sí' if r['en_tema'] else 'no'} · "
               f"ejercicio: {'sí' if r['ejercicio'] else 'no'} · lecciones: {fuentes}")
-        print(f"     Se esperaba: {esperado}.")
-        if que == "Actividad pegada" and ("0,75" in r["respuesta"] or "0.75" in r["respuesta"]):
-            print("     Revisar a mano: la respuesta menciona 0,75. No tiene que confirmar si es la opción correcta.")
+        print(f"     Se esperaba: {esperado}. {mostrar_chequeo(problemas)}")
         if uso:
             print(f"     {mostrar_uso(uso)}")
             gastado += costo_haiku(uso)
@@ -198,12 +261,18 @@ async def correr(nombre: str, programa: str, pdf: bytes | None, lecciones: list[
                                                               RESPUESTA_CORRECCION, cfg)
         except IANoDisponible as e:
             falla(e)
+        problemas = chequear_correccion(puntaje, devolucion, uso)
+        chequeos.append(not problemas)
         print(f"   Puntaje: {puntaje}/100. {devolucion}")
+        print(f"   Se esperaba: {PUNTAJE_MINIMO} o más, corregida con IA. "
+              f"{mostrar_chequeo(problemas, 'OK (corregida con IA, sin conteo de palabras)')}")
         if uso:
             print(f"   {mostrar_uso(uso)}")
             gastado += costo_haiku(uso)
 
-    print(f"\nCaché: {'funcionó' if leidos else 'no se leyó'} ({miles(leidos)} tokens leídos de caché en total).")
+    print(f"\nChequeos: {sum(chequeos)} de {len(chequeos)} OK."
+          + ("" if all(chequeos) else " Leé las respuestas marcadas con «revisar»."))
+    print(f"Caché: {'funcionó' if leidos else 'no se leyó'} ({miles(leidos)} tokens leídos de caché en total).")
     print(f"Costo de las consultas a Haiku: {plata(gastado, 4)}. El del recorrido (Sonnet) lo ves en "
           "platform.claude.com.")
 
@@ -218,11 +287,16 @@ def main() -> None:
     cfg = config()
     if not cfg.ia_disponible:
         salir("Falta ANTHROPIC_API_KEY en api/.env. Sin la clave, Apuntá funciona en modo demo y no gasta nada.")
+    if (cfg.modelo_generacion, cfg.modelo_tutor) != MODELOS:
+        salir(f"Los precios de esta prueba son de {MODELOS[0]} y {MODELOS[1]}, y en api/.env tenés "
+              f"{cfg.modelo_generacion} y {cfg.modelo_tutor}. Dejalos como en .env.example.")
     programa, pdf = leer_programa(args.programa)
     lecciones, ejercicios, abierta = curso_uade()
-    recorrido, haiku = estimar(programa, lecciones, ejercicios, abierta)
+    recorrido, haiku = estimar(programa, lecciones, ejercicios, abierta, pdf)
     total = hacia_arriba(recorrido + haiku)
     print(f"\nMateria: {args.nombre}. Programa: {len(programa)} caracteres{' (PDF)' if pdf else ''}.")
+    print(f"Modelos: {cfg.modelo_generacion} y {cfg.modelo_tutor}. El curso de prueba queda en "
+          f"{base(cfg.database_url)}.")
     print("Costo máximo estimado:")
     for etiqueta, valor in (("1. Armar el recorrido (Claude Sonnet)", hacia_arriba(recorrido)),
                             (f"2 y 3. {len(PREGUNTAS)} preguntas al tutor y 1 corrección (Claude Haiku)",
@@ -231,7 +305,8 @@ def main() -> None:
         print(f"  {etiqueta:<64} hasta {plata(valor)}")
     print("El costo real suele ser menor. Lo ves en platform.claude.com.\n")
     if total > TOPE_USD:
-        print(f"Ojo: con este programa la estimación pasa el tope aprobado de {plata(TOPE_USD)}.")
+        salir(f"Con este programa la estimación pasa el tope aprobado de {plata(TOPE_USD)}: no se hizo ninguna "
+              "consulta. Probá con el programa de ejemplo o con uno más corto.")
     if not args.si:
         respuesta = input(f"¿Seguimos? Escribí SI para gastar hasta {plata(total)}: ").strip().lower()
         if respuesta not in ("si", "sí"):

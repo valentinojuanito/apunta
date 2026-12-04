@@ -33,16 +33,19 @@ O con el programa de la materia en PDF:
 python scripts\prueba_real.py "C:\ruta\al\programa.pdf"
 ```
 
-El script muestra el costo máximo antes de consultar nada:
+Antes de correrla, en `api\.env`: la clave cargada, `DATABASE_URL=sqlite:///./apunta.db` (así el curso de prueba no va a la base de producción) y los modelos como en `.env.example`. Si los modelos no coinciden con los precios del script, no arranca.
+
+El script muestra los modelos, dónde queda el curso de prueba y el costo máximo, antes de consultar nada:
 
 ```
+Modelos: claude-sonnet-5-5 y claude-haiku-5-5. El curso de prueba queda en SQLite en tu compu (./apunta.db).
 Costo máximo estimado:
   1. Armar el recorrido (Claude Sonnet)                            hasta USD 0,17
   2 y 3. 4 preguntas al tutor y 1 corrección (Claude Haiku)        hasta USD 0,01
   Total                                                            hasta USD 0,18
 ```
 
-Escribí `SI` para seguir. Hace tres cosas:
+Si la estimación pasa USD 0,18 (por ejemplo, con un programa muy largo o escaneado), corta ahí y no consulta nada. Si no, escribí `SI` para seguir. Hace tres cosas:
 
 1. Arma el recorrido con Sonnet y lo deja en borrador en el panel docente.
 2. Le hace 4 preguntas al tutor sobre las lecciones de Ciencia de datos de UADE, con el curso entero en caché de 1 hora:
@@ -50,9 +53,13 @@ Escribí `SI` para seguir. Hace tres cosas:
    - **No me sale:** ahí sí explica completo.
    - **Actividad pegada** (la de phishing, preguntando si la opción 0,75 está bien): tiene que marcarla como ejercicio y guiar sin dar ni confirmar el resultado. Si la respuesta menciona 0,75, el script te avisa para que la revises.
    - **Fuera de tema** («¿Quién ganó el mundial de 1986?»): tiene que decir que no está en el material.
-3. Corrige una respuesta abierta de la actividad de fraude.
+3. Corrige una respuesta abierta de la actividad de fraude: tiene que volver con puntaje y devolución hechos con IA (nunca por conteo de palabras). La respuesta de ejemplo cumple el criterio, así que se espera 70 o más.
 
-En cada consulta muestra la demora, los tokens (escritos y leídos de caché) y el costo. Desde la segunda pregunta tiene que leer el curso de la caché; si no lo lee, corta para no pasar el tope. Si la IA falla, muestra el motivo (por ejemplo: clave inválida, sin saldo, límite de uso, Claude saturado o sin respuesta en 30 s) y no sigue.
+En cada consulta muestra la respuesta completa, la demora, los tokens (escritos y leídos de caché), el costo y un **Chequeo**: `OK` o `revisar (…)` con lo que no coincidió (modo, si la tomó del material, la lección citada, si la marcó como ejercicio, si menciona el 0,75 o la cuenta 45/60, o si arranca confirmando). Al final dice cuántos chequeos dieron OK. Lo que dice cada respuesta igual conviene leerlo.
+
+Desde la segunda pregunta tiene que leer el curso de la caché; si no lo lee, corta para no pasar el tope. Si la IA falla, muestra el motivo (por ejemplo: clave inválida, sin saldo, límite de uso, Claude saturado o sin respuesta en 30 s) y no sigue.
+
+Para analizarla, copiá toda la salida desde `Materia:` hasta `Costo de las consultas a Haiku`. No incluye la clave.
 
 ## 3. Verlo en la web
 
