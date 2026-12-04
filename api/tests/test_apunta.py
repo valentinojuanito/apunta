@@ -599,6 +599,48 @@ def test_respuesta_cortada_o_rechazada_dice_el_motivo(monkeypatch):
         assert e.value.motivo == motivo and e.value.demora >= 0.05
 
 
+def test_el_tutor_pide_sin_razonamiento_y_dice_como_termino_la_respuesta(monkeypatch):
+    """Haiku 5.5 razona por defecto y eso cuenta en max_tokens: si se gastaba los 800 pensando, la respuesta venía sin
+    texto y fallaba como «respuesta inválida». Ahora se pide sin razonamiento y, si igual llega vacía, cortada o
+    rechazada, se dice cómo terminó (parada, bloques y tokens), sin el texto."""
+    import asyncio
+    from types import SimpleNamespace
+
+    from app import tutor
+    from app.config import config
+
+    class Falso:
+        def __init__(self, bloques: list, parada: str, categoria: str | None = None):
+            self.bloques, self.parada, self.categoria, self.pedidos, self.messages = bloques, parada, categoria, [], self
+
+        async def create(self, **pedido):
+            self.pedidos.append(pedido)
+            await asyncio.sleep(0.05)
+            uso = SimpleNamespace(input_tokens=60, output_tokens=800, cache_creation_input_tokens=0,
+                                  cache_read_input_tokens=0, output_tokens_details=SimpleNamespace(thinking_tokens=800))
+            detalles = SimpleNamespace(type="refusal", category=self.categoria) if self.categoria else None
+            return SimpleNamespace(content=self.bloques, usage=uso, stop_reason=self.parada, stop_details=detalles)
+
+    pensando = SimpleNamespace(type="thinking", thinking="", signature="firma")
+    casos = [
+        (Falso([pensando], "max_tokens"), "respuesta demasiado larga",
+         "parada max_tokens, bloques: thinking, 800 tokens de salida (800 de razonamiento)"),
+        (Falso([pensando, SimpleNamespace(type="text", text=" ")], "end_turn"), "respuesta vacía",
+         "parada end_turn, bloques: thinking, text"),
+        (Falso([SimpleNamespace(type="text", text="No puedo")], "refusal", "reasoning_extraction"),
+         "Claude se negó a responder", "parada refusal (reasoning_extraction), bloques: text"),
+    ]
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "clave-de-prueba")
+    for falso, motivo, detalle in casos:
+        monkeypatch.setattr(tutor, "cliente", lambda cfg, falso=falso: falso)
+        with pytest.raises(tutor.IANoDisponible) as e:
+            asyncio.run(tutor.pedir_json(config(), "claude-haiku-5-5", 800, [{"role": "user", "content": "Hola"}],
+                                         tutor.ESQUEMA))
+        assert (e.value.motivo, e.value.demora >= 0.05) == (motivo, True)
+        assert e.value.detalle.startswith(detalle), e.value.detalle
+        assert falso.pedidos[0]["thinking"] == {"type": "disabled"}
+
+
 def test_filtro_de_tareas():
     from app.tutor import PEDIDO_DE_TAREA
 

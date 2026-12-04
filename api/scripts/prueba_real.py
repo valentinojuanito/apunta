@@ -211,11 +211,13 @@ def mostrar_uso(uso: dict) -> str:
 def falla(e: IANoDisponible) -> None:
     demora = f"{e.demora:.1f}".replace(".", ",")
     detalle = ""
+    if e.detalle:  # la parada, los bloques y los tokens, sin el texto
+        detalle += f"\nCómo terminó la respuesta: {e.detalle}"
     causa = e.__cause__
     if causa is not None:  # el error original y dónde pasó, para no tener que adivinarlo
         ultimo = traceback.extract_tb(causa.__traceback__)[-1:]
         lugar = f" ({Path(ultimo[0].filename).name}, línea {ultimo[0].lineno})" if ultimo else ""
-        detalle = f"\nError original{lugar}: {type(causa).__name__}: {str(causa)[:300]}"
+        detalle += f"\nError original{lugar}: {type(causa).__name__}: {str(causa)[:300]}"
     salir(f"La IA no respondió: {e.motivo} (tipo {e.tipo}, código {e.codigo or '-'}, {demora} s). "
           f"No se siguió con la prueba.{detalle}")
 

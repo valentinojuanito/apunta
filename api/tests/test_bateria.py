@@ -146,4 +146,5 @@ def test_prueba_real_muestra_el_error_original(monkeypatch, capsys):
         pr.falla(e.value)
     salida = capsys.readouterr().out
     assert "La IA no respondió: respuesta inválida (tipo respuesta" in salida
+    assert "\nCómo terminó la respuesta: parada end_turn, bloques: text" in salida
     assert "\nError original (" in salida and "JSONDecodeError: Unterminated string" in salida

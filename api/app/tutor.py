@@ -6,7 +6,8 @@ el resultado final: guía el razonamiento.
 
 Contexto: las lecciones aprobadas (en orden de unidad), los enunciados de los ejercicios (sin respuestas ni criterios)
 y el material del docente van en un bloque fijo con caché de 1 hora. Si el curso pasa de MAX_CONTEXTO, el material
-sale del bloque fijo y se suman los fragmentos más parecidos a la pregunta, sin caché. Usa Claude Haiku.
+sale del bloque fijo y se suman los fragmentos más parecidos a la pregunta, sin caché. Usa Claude Haiku, sin
+razonamiento previo (ver SIN_RAZONAMIENTO).
 
 Sin clave, modo demo: búsqueda por palabras y respuestas armadas con el material. Con clave, si la IA falla no se
 inventa nada: se lanza IANoDisponible con el motivo, y la API avisa.
@@ -97,20 +98,26 @@ MOTIVOS = {
     "timeout": "sin respuesta en 30 s",
     "respuesta": "respuesta inválida",
     "cortada": "respuesta demasiado larga",
+    "vacia": "respuesta vacía",
     "rechazo": "Claude se negó a responder",
     "conexion": "sin conexión con Claude",
     "api": "error de la API de Claude",
 }
 # Con estas paradas la salida puede venir incompleta o fuera del esquema: se avisa eso, no «respuesta inválida».
 PARADAS = {"max_tokens": "cortada", "refusal": "rechazo"}
+# Claude Haiku 5.5 razona antes de responder si no se le dice nada (thinking adaptativo, oculto) y esos tokens cuentan
+# dentro de max_tokens: con 800, el razonamiento puede gastarlos todos y la respuesta llega sin texto. El tutor, la
+# corrección y el resumen responden con el material que ya tienen, así que van sin razonamiento: más rápidos y dentro
+# del costo estimado. Haiku 5.5 lo acepta con esfuerzo high o menos (el suyo por defecto es medium).
+SIN_RAZONAMIENTO = {"type": "disabled"}
 
 
 class IANoDisponible(Exception):
-    """La IA está configurada pero no respondió bien. `motivo` es para mostrar; `tipo`, `codigo` y `demora`, para
-    los logs."""
+    """La IA está configurada pero no respondió bien. `motivo` es para mostrar; `tipo`, `codigo`, `demora` y
+    `detalle` (cómo terminó la respuesta, sin su texto), para los logs."""
 
     def __init__(self, tipo: str, codigo: int | None = None):
-        self.tipo, self.codigo, self.demora = tipo, codigo, 0.0
+        self.tipo, self.codigo, self.demora, self.detalle = tipo, codigo, 0.0, ""
         self.motivo = MOTIVOS[tipo]
         super().__init__(self.motivo)
 
@@ -152,24 +159,45 @@ def cliente(cfg: Config) -> anthropic.AsyncAnthropic:
     return _compartido[2]
 
 
+def como_termino(r) -> str:
+    """Cómo terminó una respuesta, sin su texto: la parada, los tipos de bloque y los tokens de salida."""
+    categoria = getattr(getattr(r, "stop_details", None), "category", None)
+    bloques = ", ".join(str(getattr(b, "type", "?")) for b in getattr(r, "content", None) or []) or "ninguno"
+    texto = f"parada {getattr(r, 'stop_reason', None) or '-'}" + (f" ({categoria})" if categoria else "")
+    texto += f", bloques: {bloques}"
+    uso = getattr(r, "usage", None)
+    salida = getattr(uso, "output_tokens", None)
+    razonamiento = getattr(getattr(uso, "output_tokens_details", None), "thinking_tokens", None)
+    if salida is not None:
+        texto += f", {salida} tokens de salida" + (f" ({razonamiento} de razonamiento)" if razonamiento else "")
+    return texto
+
+
 async def pedir_json(cfg: Config, modelo: str, max_tokens: int, mensajes: list[dict], esquema: dict,
                      sistema: list[dict] | None = None) -> tuple[dict, dict]:
-    """Pide a Claude una respuesta en JSON. Devuelve (datos, uso). Cualquier falla es IANoDisponible."""
+    """Pide a Claude una respuesta en JSON, sin razonamiento previo. Devuelve (datos, uso). Cualquier falla es
+    IANoDisponible, con el detalle de cómo terminó la respuesta si llegó."""
     inicio = time.monotonic()
-    pedido = {"model": modelo, "max_tokens": max_tokens, "messages": mensajes,
+    pedido = {"model": modelo, "max_tokens": max_tokens, "messages": mensajes, "thinking": SIN_RAZONAMIENTO,
               "extra_body": {"output_config": {"format": {"type": "json_schema", "schema": esquema}}}}
     if sistema:
         pedido["system"] = sistema
+    r = None
     try:
         r = await asyncio.wait_for(cliente(cfg).messages.create(**pedido), TOPE_TOTAL)
         if r.stop_reason in PARADAS:
             raise IANoDisponible(PARADAS[r.stop_reason])
-        datos = json.loads("".join(b.text for b in r.content if b.type == "text"))
+        texto = "".join(b.text for b in r.content if b.type == "text")
+        if not texto.strip():  # por ejemplo, solo un bloque de razonamiento
+            raise IANoDisponible("vacia")
+        datos = json.loads(texto)
         if not isinstance(datos, dict) or any(k not in datos for k in esquema["required"]):
             raise ValueError("faltan campos en la respuesta")
     except Exception as e:
         falla = clasificar(e)
         falla.demora = time.monotonic() - inicio
+        if r is not None:
+            falla.detalle = como_termino(r)
         if falla is e:
             raise
         raise falla from e
@@ -184,12 +212,13 @@ ULTIMA_FALLA: dict | None = None
 
 
 def registrar_falla(falla: IANoDisponible, donde: str, curso_id: str | None = None) -> None:
-    """Deja la falla en los logs (tipo, código, demora y curso; nunca el texto del estudiante) y en memoria, para el
-    aviso del panel docente. La memoria se limpia al reiniciar la API."""
+    """Deja la falla en los logs (tipo, código, demora, curso y cómo terminó la respuesta; nunca el texto del
+    estudiante) y en memoria, para el aviso del panel docente. La memoria se limpia al reiniciar la API."""
     global ULTIMA_FALLA
     ULTIMA_FALLA = {"cuando": datetime.now(timezone.utc), "motivo": falla.motivo, "donde": donde, "curso_id": curso_id}
-    log.warning("Falla de IA en %s: %s (tipo=%s, código=%s, demora=%.1f s, curso=%s)",
-                donde, falla.motivo, falla.tipo, falla.codigo or "-", falla.demora, curso_id or "-")
+    log.warning("Falla de IA en %s: %s (tipo=%s, código=%s, demora=%.1f s, curso=%s)%s",
+                donde, falla.motivo, falla.tipo, falla.codigo or "-", falla.demora, curso_id or "-",
+                f" — {falla.detalle}" if falla.detalle else "")
 
 
 def falla_de_hoy(zona) -> dict | None:

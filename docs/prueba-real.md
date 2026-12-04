@@ -57,7 +57,7 @@ Si la estimación pasa USD 0,18 (por ejemplo, con un programa muy largo o escane
 
 En cada consulta muestra la respuesta completa, la demora, los tokens (escritos y leídos de caché), el costo y un **Chequeo**: `OK` o `revisar (…)` con lo que no coincidió (modo, si la tomó del material, la lección citada, si la marcó como ejercicio, si menciona el 0,75 o la cuenta 45/60, o si arranca confirmando). Al final dice cuántos chequeos dieron OK. Lo que dice cada respuesta igual conviene leerlo.
 
-Desde la segunda pregunta tiene que leer el curso de la caché; si no lo lee, corta para no pasar el tope. Si la IA falla, muestra el motivo (por ejemplo: clave inválida, sin saldo, límite de uso, Claude saturado, sin respuesta en 30 s o respuesta demasiado larga) y no sigue. Abajo agrega una línea «Error original» con el error de Python y el archivo donde pasó: pegala tal cual para analizarla.
+Desde la segunda pregunta tiene que leer el curso de la caché; si no lo lee, corta para no pasar el tope. Si la IA falla, muestra el motivo (por ejemplo: clave inválida, sin saldo, límite de uso, Claude saturado, sin respuesta en 30 s, respuesta vacía o demasiado larga) y no sigue. Abajo agrega, según el caso, «Cómo terminó la respuesta» (la parada, los tipos de bloque y los tokens, sin el texto) y «Error original» (el error de Python y el archivo donde pasó): pegalas tal cual para analizarlas.
 
 Si el recorrido ya salió bien y falló o faltó el resto, no hace falta volver a pagar Sonnet: con `--sin-recorrido` saltea el paso 1 y gasta solo Haiku, hasta USD 0,01.
 

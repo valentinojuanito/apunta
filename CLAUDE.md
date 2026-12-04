@@ -6,7 +6,7 @@ Producto de Oblicua Labs, el venture studio de Valentino. Apuntá es capacitaci�
 
 - `api/`: FastAPI + SQLAlchemy 2 (SQLite en local; Postgres con `DATABASE_URL`). Python 3.11+.
 - `web/`: Next.js 15 (App Router) + React 19 + Tailwind 4 + react-markdown. TypeScript estricto.
-- IA: SDK oficial de Anthropic, con salidas estructuradas (`output_config.format` con JSON schema).
+- IA: SDK oficial de Anthropic, con salidas estructuradas (`output_config.format` con JSON schema). Los modelos 5.5 razonan por defecto y ese razonamiento cuenta dentro de `max_tokens`: el tutor, la corrección y el resumen (todo lo que pasa por `pedir_json`) lo apagan con `thinking: {"type": "disabled"}`.
 
 ## Comandos
 
