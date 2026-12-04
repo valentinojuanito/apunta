@@ -85,3 +85,65 @@ def test_bateria_corre_con_claude_falso(monkeypatch, tmp_path, capsys):
     assert len(falso.pedidos[2]["messages"]) == 3
     assert 0 < datos["costo_usd"] < bateria.TOPE_USD
     assert "Para revisar:" in capsys.readouterr().out
+
+
+def test_prueba_real_sin_recorrido_no_llama_a_sonnet(monkeypatch, capsys):
+    from app import tutor
+
+    async def sin_sonnet(*args, **kwargs):
+        raise AssertionError("con --sin-recorrido no se arma el recorrido")
+
+    class Falso:
+        def __init__(self):
+            self.messages, self.modelos = self, []
+
+        async def create(self, **pedido):
+            self.modelos.append(pedido["model"])
+            if "puntaje" in pedido["extra_body"]["output_config"]["format"]["schema"]["required"]:
+                datos = {"puntaje": 85, "devolucion": "Justifica bien la elección."}
+            else:
+                datos = {"respuesta": "Pensá qué cuenta cada métrica.", "en_tema": True, "modo": "pista",
+                         "ejercicio": False, "lecciones": [pr.METRICAS]}
+            leidos = 20_000 if len(self.modelos) > 1 else 0
+            uso = SimpleNamespace(input_tokens=50, output_tokens=80, cache_creation_input_tokens=20_000 - leidos,
+                                  cache_read_input_tokens=leidos)
+            return SimpleNamespace(content=[SimpleNamespace(type="text", text=json.dumps(datos))], usage=uso,
+                                   stop_reason="end_turn")
+
+    falso = Falso()
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "clave-de-prueba")
+    monkeypatch.setattr(pr, "generar", sin_sonnet)
+    monkeypatch.setattr(tutor, "cliente", lambda cfg: falso)
+    lecciones, ejercicios, abierta = pr.curso_uade()
+    asyncio.run(pr.correr("Ciencia de datos", pr.EJEMPLO, None, lecciones, ejercicios, abierta, sin_recorrido=True))
+
+    salida = capsys.readouterr().out
+    assert "1. Recorrido: salteado" in salida and "platform.claude.com" not in salida
+    assert falso.modelos == ["claude-haiku-5-5"] * 5  # 4 preguntas al tutor y la corrección
+
+
+def test_prueba_real_muestra_el_error_original(monkeypatch, capsys):
+    """Si la IA falla, además del motivo muestra el error de Python y dónde pasó (así se habría visto el del timeout)."""
+    import pytest
+
+    from app import tutor
+    from app.config import config
+
+    class JsonRoto:
+        def __init__(self):
+            self.messages = self
+
+        async def create(self, **pedido):
+            return SimpleNamespace(content=[SimpleNamespace(type="text", text='{"respuesta": "Hola')], usage=None,
+                                   stop_reason="end_turn")
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "clave-de-prueba")
+    monkeypatch.setattr(tutor, "cliente", lambda cfg: JsonRoto())
+    with pytest.raises(tutor.IANoDisponible) as e:
+        asyncio.run(tutor.pedir_json(config(), "claude-haiku-5-5", 800, [{"role": "user", "content": "Hola"}],
+                                     tutor.ESQUEMA))
+    with pytest.raises(SystemExit):
+        pr.falla(e.value)
+    salida = capsys.readouterr().out
+    assert "La IA no respondió: respuesta inválida (tipo respuesta" in salida
+    assert "\nError original (" in salida and "JSONDecodeError: Unterminated string" in salida

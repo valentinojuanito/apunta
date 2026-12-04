@@ -393,9 +393,9 @@ class ClaudeFalso:
     """Guarda cada pedido y devuelve una respuesta fija (o texto crudo), o falla, o tarda. No gasta nada."""
 
     def __init__(self, respuesta: dict | None = None, error: BaseException | None = None, demora: float = 0,
-                 texto: str | None = None):
+                 texto: str | None = None, parada: str = "end_turn"):
         self.respuesta, self.error, self.demora, self.texto, self.pedidos = respuesta, error, demora, texto, []
-        self.messages = self
+        self.parada, self.messages = parada, self
 
     async def create(self, **pedido):
         import asyncio
@@ -410,7 +410,7 @@ class ClaudeFalso:
         texto = self.texto if self.texto is not None else json.dumps(self.respuesta)
         uso = SimpleNamespace(input_tokens=60, output_tokens=90, cache_creation_input_tokens=12_000,
                               cache_read_input_tokens=0)
-        return SimpleNamespace(content=[SimpleNamespace(type="text", text=texto)], usage=uso, stop_reason="end_turn")
+        return SimpleNamespace(content=[SimpleNamespace(type="text", text=texto)], usage=uso, stop_reason=self.parada)
 
 
 def error_de_api(codigo: int, mensaje: str):
@@ -579,6 +579,24 @@ def test_motivos_de_falla():
         (json.JSONDecodeError("roto", "{", 1), "respuesta inválida"),
     ]
     assert [clasificar(e).motivo for e, _ in casos] == [m for _, m in casos]
+
+
+def test_respuesta_cortada_o_rechazada_dice_el_motivo(monkeypatch):
+    """Si Claude llega al tope de tokens o se niega, el JSON puede venir cortado: se avisa eso, con la demora real,
+    en vez de «respuesta inválida»."""
+    import asyncio
+
+    from app import tutor
+    from app.config import config
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "clave-de-prueba")
+    for parada, motivo in (("max_tokens", "respuesta demasiado larga"), ("refusal", "Claude se negó a responder")):
+        falso = ClaudeFalso(texto='{"respuesta": "La precision mide', parada=parada, demora=0.05)
+        monkeypatch.setattr(tutor, "cliente", lambda cfg, falso=falso: falso)
+        with pytest.raises(tutor.IANoDisponible) as e:
+            asyncio.run(tutor.pedir_json(config(), "claude-haiku-5-5", 800, [{"role": "user", "content": "Hola"}],
+                                         tutor.ESQUEMA))
+        assert e.value.motivo == motivo and e.value.demora >= 0.05
 
 
 def test_filtro_de_tareas():

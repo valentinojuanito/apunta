@@ -96,9 +96,13 @@ MOTIVOS = {
     "saturado": "Claude saturado",
     "timeout": "sin respuesta en 30 s",
     "respuesta": "respuesta inválida",
+    "cortada": "respuesta demasiado larga",
+    "rechazo": "Claude se negó a responder",
     "conexion": "sin conexión con Claude",
     "api": "error de la API de Claude",
 }
+# Con estas paradas la salida puede venir incompleta o fuera del esquema: se avisa eso, no «respuesta inválida».
+PARADAS = {"max_tokens": "cortada", "refusal": "rechazo"}
 
 
 class IANoDisponible(Exception):
@@ -158,12 +162,16 @@ async def pedir_json(cfg: Config, modelo: str, max_tokens: int, mensajes: list[d
         pedido["system"] = sistema
     try:
         r = await asyncio.wait_for(cliente(cfg).messages.create(**pedido), TOPE_TOTAL)
+        if r.stop_reason in PARADAS:
+            raise IANoDisponible(PARADAS[r.stop_reason])
         datos = json.loads("".join(b.text for b in r.content if b.type == "text"))
         if not isinstance(datos, dict) or any(k not in datos for k in esquema["required"]):
             raise ValueError("faltan campos en la respuesta")
     except Exception as e:
         falla = clasificar(e)
         falla.demora = time.monotonic() - inicio
+        if falla is e:
+            raise
         raise falla from e
     u = r.usage
     uso = {"demora": time.monotonic() - inicio, "entrada": u.input_tokens or 0, "salida": u.output_tokens or 0,

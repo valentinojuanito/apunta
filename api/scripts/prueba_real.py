@@ -8,13 +8,15 @@
 
 En cada consulta a Haiku muestra la demora, los tokens (escritos y leídos de caché), el costo y un chequeo
 contra lo esperado. Si la IA falla, muestra el motivo (clave inválida, sin saldo, límite de uso, Claude saturado,
-sin respuesta en 30 s o respuesta inválida) y corta. Si la estimación pasa el tope, no consulta nada.
+sin respuesta en 30 s, respuesta inválida o demasiado larga) y el error original, y corta. Si la estimación pasa el
+tope, no consulta nada.
 
 Uso, desde la carpeta api/ y con el entorno virtual activado:
 
     python scripts/prueba_real.py                         # con un programa de ejemplo de 4 unidades
     python scripts/prueba_real.py programa.pdf            # con el programa de la materia (PDF o .txt)
     python scripts/prueba_real.py programa.pdf --si       # sin pedir confirmación
+    python scripts/prueba_real.py --sin-recorrido         # si el recorrido ya se probó: solo Haiku, hasta USD 0,01
 
 El curso que arma Sonnet queda en borrador en la base (DATABASE_URL), para revisarlo en el panel docente.
 """
@@ -25,6 +27,7 @@ import io
 import math
 import re
 import sys
+import traceback
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -33,7 +36,7 @@ from pypdf import PdfReader
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from app import db  # noqa: E402
-from app.config import config  # noqa: E402
+from app.config import Config, config  # noqa: E402
 from app.correccion import corregir_abierta  # noqa: E402
 from app.generador import generar  # noqa: E402
 from app.programa import ProgramaIlegible, limpiar, texto_de_pdf  # noqa: E402
@@ -207,13 +210,17 @@ def mostrar_uso(uso: dict) -> str:
 
 def falla(e: IANoDisponible) -> None:
     demora = f"{e.demora:.1f}".replace(".", ",")
+    detalle = ""
+    causa = e.__cause__
+    if causa is not None:  # el error original y dónde pasó, para no tener que adivinarlo
+        ultimo = traceback.extract_tb(causa.__traceback__)[-1:]
+        lugar = f" ({Path(ultimo[0].filename).name}, línea {ultimo[0].lineno})" if ultimo else ""
+        detalle = f"\nError original{lugar}: {type(causa).__name__}: {str(causa)[:300]}"
     salir(f"La IA no respondió: {e.motivo} (tipo {e.tipo}, código {e.codigo or '-'}, {demora} s). "
-          "No se siguió con la prueba.")
+          f"No se siguió con la prueba.{detalle}")
 
 
-async def correr(nombre: str, programa: str, pdf: bytes | None, lecciones: list[dict], ejercicios: list[dict],
-                 abierta: dict) -> None:
-    cfg = config()
+async def armar_recorrido(nombre: str, programa: str, pdf: bytes | None, cfg: Config) -> None:
     print("1. Armando el recorrido con Claude Sonnet. Puede tardar uno o dos minutos…")
     modulos, origen, aviso = await generar(nombre, programa, cfg, pdf)
     if aviso:
@@ -228,6 +235,15 @@ async def correr(nombre: str, programa: str, pdf: bytes | None, lecciones: list[
         curso = crear_curso(s, nombre, "Prueba real", programa, modulos, origen, aprobadas=False)
         s.commit()
         print(f"\nQuedó en borrador en el panel docente. Código para estudiantes: {curso.codigo}")
+
+
+async def correr(nombre: str, programa: str, pdf: bytes | None, lecciones: list[dict], ejercicios: list[dict],
+                 abierta: dict, sin_recorrido: bool = False) -> None:
+    cfg = config()
+    if sin_recorrido:
+        print("1. Recorrido: salteado (--sin-recorrido).")
+    else:
+        await armar_recorrido(nombre, programa, pdf, cfg)
 
     print(f"\n2. Tutor sobre Ciencia de datos de UADE ({len(lecciones)} lecciones y {len(ejercicios)} enunciados, "
           "en caché de 1 hora):")
@@ -275,8 +291,8 @@ async def correr(nombre: str, programa: str, pdf: bytes | None, lecciones: list[
     print(f"\nChequeos: {sum(chequeos)} de {len(chequeos)} OK."
           + ("" if all(chequeos) else " Leé las respuestas marcadas con «revisar»."))
     print(f"Caché: {'funcionó' if leidos else 'no se leyó'} ({miles(leidos)} tokens leídos de caché en total).")
-    print(f"Costo de las consultas a Haiku: {plata(gastado, 4)}. El del recorrido (Sonnet) lo ves en "
-          "platform.claude.com.")
+    print(f"Costo de las consultas a Haiku: {plata(gastado, 4)}."
+          + ("" if sin_recorrido else " El del recorrido (Sonnet) lo ves en platform.claude.com."))
 
 
 def main() -> None:
@@ -284,6 +300,8 @@ def main() -> None:
     parser.add_argument("programa", nargs="?", help="programa de la materia en PDF o .txt (opcional)")
     parser.add_argument("--nombre", default="Ciencia de datos", help="nombre de la materia")
     parser.add_argument("--si", action="store_true", help="no pedir confirmación")
+    parser.add_argument("--sin-recorrido", action="store_true",
+                        help="saltear el paso 1 (Sonnet) si el recorrido ya se probó: gasta solo Haiku")
     args = parser.parse_args()
 
     cfg = config()
@@ -295,12 +313,15 @@ def main() -> None:
     programa, pdf = leer_programa(args.programa)
     lecciones, ejercicios, abierta = curso_uade()
     recorrido, haiku = estimar(programa, lecciones, ejercicios, abierta, pdf)
+    if args.sin_recorrido:
+        recorrido = 0.0
     total = hacia_arriba(recorrido + haiku)
     print(f"\nMateria: {args.nombre}. Programa: {len(programa)} caracteres{' (PDF)' if pdf else ''}.")
     print(f"Modelos: {cfg.modelo_generacion} y {cfg.modelo_tutor}. El curso de prueba queda en "
           f"{base(cfg.database_url)}.")
     print("Costo máximo estimado:")
-    for etiqueta, valor in (("1. Armar el recorrido (Claude Sonnet)", hacia_arriba(recorrido)),
+    paso_1 = "1. Armar el recorrido (Claude Sonnet)" + (": salteado" if args.sin_recorrido else "")
+    for etiqueta, valor in ((paso_1, hacia_arriba(recorrido)),
                             (f"2 y 3. {len(PREGUNTAS)} preguntas al tutor y 1 corrección (Claude Haiku)",
                              hacia_arriba(haiku)),
                             ("Total", total)):
@@ -313,7 +334,7 @@ def main() -> None:
         respuesta = input(f"¿Seguimos? Escribí SI para gastar hasta {plata(total)}: ").strip().lower()
         if respuesta not in ("si", "sí"):
             salir("Listo, no se hizo ninguna consulta.")
-    asyncio.run(correr(args.nombre, programa, pdf, lecciones, ejercicios, abierta))
+    asyncio.run(correr(args.nombre, programa, pdf, lecciones, ejercicios, abierta, args.sin_recorrido))
 
 
 if __name__ == "__main__":
