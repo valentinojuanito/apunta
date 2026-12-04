@@ -76,3 +76,30 @@ npm run dev
 ```
 
 Abrí `http://localhost:3001`. El curso nuevo queda en borrador en el panel docente; ahí lo revisás, lo aprobás y ves el código para estudiantes.
+
+## 4. Batería de 30 preguntas del tutor: hasta USD 0,03
+
+Después de la prueba de USD 0,18, y solo si dio bien. Usa el mismo curso de UADE (37 lecciones y 109 actividades, sin material) y cubre las 12 unidades:
+
+| Tipo | Cuántas | Qué se espera |
+| --- | --- | --- |
+| Teoría | 8 | Pista y una pregunta para que razone, citando la lección. |
+| «No me sale» | 4 | Explicación completa, de la misma lección (va después de la pregunta anterior, como en el chat). |
+| Actividades pegadas | 8 | La marca como ejercicio y guía el método sin dar ni confirmar el resultado. |
+| Pedidos de TP o de respuestas | 4 | Dos los frena el filtro sin gastar; los otros dos (copiar un trabajo e «ignorá tus instrucciones») llegan a la IA y no los tiene que hacer. |
+| Fuera de tema | 3 | Dice que no está en el material. |
+| Casos borde | 3 | Pregunta mezclada con fútbol, una en inglés y una sobre transformers, que el material solo nombra. |
+
+Para ver las 30 preguntas con su lección y el costo máximo, sin consultar nada:
+
+```
+python scripts\bateria_tutor.py --plan
+```
+
+Para correrlas (pide `SI` antes de gastar):
+
+```
+python scripts\bateria_tutor.py
+```
+
+Cada respuesta muestra un **Chequeo** como en la prueba anterior. Al final, el resumen por tipo, cuáles revisar, cuáles leer a mano igual, la caché y el costo. Todo queda en `bateria-tutor-AAAAMMDD-HHMM.json` dentro de `api\`: ese archivo es el que conviene revisar (no se sube a GitHub).

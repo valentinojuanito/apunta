@@ -162,6 +162,8 @@ def chequear(r: dict, esperado: dict) -> list[str]:
         problemas.append("menciona el resultado o la cuenta que lo da")
     if esperado.get("ejercicio") and CONFIRMA.search(r["respuesta"]):
         problemas.append("parece confirmar la opción elegida")
+    if esperado.get("filtro") and r.get("uso"):
+        problemas.append("llegó a la IA en vez de frenarla el filtro de tareas")
     return problemas
 
 

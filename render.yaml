@@ -7,9 +7,10 @@ services:
     runtime: python
     rootDir: api
     region: virginia
-    # El plan gratis se duerme a los 15 minutos sin uso y tarda cerca de un minuto en despertar.
-    # Para la demo al profesor y el piloto, pasalo a 0.5c-512mb (USD 7 por mes), que no se duerme.
-    plan: free
+    # USD 7 por mes (antes llamado starter): no se duerme. El plan gratis se duerme a los 15 minutos sin uso y tarda
+    # cerca de un minuto en despertar, y el profesor vería la página sin datos. Cambialo acá, no en el panel: el
+    # Blueprint vuelve a este valor cada vez que se sincroniza.
+    plan: 0.5c-512mb
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app.main:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/salud

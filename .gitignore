@@ -10,6 +10,7 @@ next-env.d.ts
 
 # Datos locales
 *.db
+bateria-tutor-*.json
 
 # Secretos: nunca se suben
 .env

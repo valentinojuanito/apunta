@@ -40,7 +40,7 @@ Abrí http://localhost:3001. Como estudiante, entrá con el código `DEMO26`. El
 
 **Tests:** `cd api && pytest`. **Web:** `npm run build` revisa tipos y lint y genera el sitio estático en `web/out`.
 
-- Prueba real con la clave de Claude y costo controlado: `docs/prueba-real.md`.
+- Prueba real con la clave de Claude y costo controlado, y la batería de 30 preguntas del tutor: `docs/prueba-real.md`.
 - Publicarlo (Neon, Render y sitio estático): `docs/deploy.md` y `render.yaml`.
 
 ## Acceso
@@ -71,6 +71,7 @@ api/
     recorrido.py    recorridos ya escritos en JSON, para cargarlos sin gastar IA
   cursos/ciencia-de-datos-uade.json  borrador de Ciencia de datos (UADE): 12 unidades, 37 lecciones, 109 actividades
   scripts/prueba_real.py  prueba con Claude, con costo estimado y confirmación
+  scripts/bateria_tutor.py 30 preguntas al tutor sobre el curso de UADE, con chequeos y costo controlado
   scripts/cargar_curso.py carga una materia en borrador: desde un recorrido JSON o desde el programa, con su material
   tests/
 web/
