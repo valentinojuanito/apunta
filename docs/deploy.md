@@ -41,7 +41,10 @@ Las claves, el PIN y la conexión a la base se pegan en los paneles de Neon y Re
 
 **6. Probá los dos accesos.** En la web, desde el celular: como estudiante con el código `DEMO26` y como docente con tu PIN.
 
-**7. Probá una pregunta real al tutor.** Con un estudiante del curso de UADE, una vez aprobadas sus lecciones. La primera pregunta escribe el curso en la caché por 1 hora (unos USD 0,02 con todo el material); las siguientes salen alrededor de USD 0,001.
+**7. Probá una pregunta real al tutor.** Con un estudiante del curso de UADE, una vez aprobadas sus lecciones.
+- La primera pregunta de cada hora escribe el curso en la caché (con las 37 lecciones aprobadas, unos USD 0,007); las siguientes salen alrededor de USD 0,001.
+- Con todas las presentaciones de UADE el material no entra en ese bloque: el tutor suma, sin caché, los fragmentos más parecidos a cada pregunta. Así la consulta queda debajo de los 100.000 tokens, a partir de los cuales Haiku 5.5 cobra 5 veces más.
+- Si querés, probá también «Generar actividades de la unidad» en una unidad con su presentación: hasta USD 0,15 (con una presentación de UADE, entre USD 0,02 y 0,06). Quedan en borrador al final de la unidad; si la IA falla, queda un borrador sin IA y el mensaje dice por qué.
 
 **8. Probá una falla, sin gastar.**
 - En Render, en *Environment* de `apunta-api`, cambiá `MODELO_TUTOR` por `claude-no-existe` y guardá. Render vuelve a publicar la API en uno o dos minutos.
@@ -71,7 +74,7 @@ Después de esto, cada push a `main` publica solo.
 | `DOCENTE_PIN` | PIN o clave del panel docente. Largo: lo vas a compartir con el profesor. Sin esto, el panel docente queda abierto. | una frase de 3 o 4 palabras que inventes |
 | `SECRET_KEY` | Firma las sesiones. Render la genera solo. Si la cambiás, todos tienen que volver a entrar. | (al azar) |
 | `CORS_ORIGINS` | Dirección de la web, sin barra al final. | `https://apunta-web.onrender.com` |
-| `MODELO_GENERACION`, `MODELO_TUTOR` | Modelos de Claude para armar recorridos y para el tutor. | `claude-sonnet-5-5`, `claude-haiku-5-5` |
+| `MODELO_GENERACION`, `MODELO_TUTOR` | Modelos de Claude para armar recorridos y actividades, y para el tutor. Los dos razonan por defecto: el de generación va con `thinking: between_tools` y el del tutor con `thinking: disabled`, así que el del tutor tiene que aceptarlo (Haiku 5.5 sí; Sonnet 5.5 da error 400). | `claude-sonnet-5-5`, `claude-haiku-5-5` |
 | `CODIGO_DEMO` | Código del curso de ejemplo de Ciencia de datos. | `DEMO26` |
 | `INSTITUCION_DEMO` | Institución que figura en el curso de ejemplo. | `Universidad (demo)` |
 | `PYTHON_VERSION` | Versión de Python en Render. | `3.13.5` |

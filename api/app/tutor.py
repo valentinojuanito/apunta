@@ -38,9 +38,11 @@ PIDE_EXPLICACION = re.compile(
     r"no (lo )?entiendo|no entend|expli(c|q)|no me sale|me trab|no s[eé] c[oó]mo|no lo veo|sigo sin|dame la respuesta",
     re.IGNORECASE)
 
-# Hasta este tamaño va todo el curso en el bloque con caché: unos 80.000 a 95.000 tokens, debajo de los 100.000 a
-# partir de los cuales Claude Haiku 5.5 cobra 5 veces más. Si no entra, el material va en fragmentos sin caché.
-MAX_CONTEXTO = 300_000
+# Hasta este tamaño va todo el curso en el bloque con caché. Medido con Haiku 5.5 en el curso de UADE: unos 2,3
+# caracteres por token (75.500 caracteres, ~33.400 tokens). 180.000 caracteres son unos 80.000 tokens, debajo de los
+# 100.000 a partir de los cuales Claude Haiku 5.5 cobra 5 veces más toda la consulta, caché incluida. Si no entra, el
+# material va en fragmentos sin caché.
+MAX_CONTEXTO = 180_000
 FRAGMENTOS_SIN_CACHE = 6
 TURNOS_DE_HISTORIAL = 3
 CACHE_1_HORA = {"type": "ephemeral", "ttl": "1h"}
