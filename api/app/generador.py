@@ -4,14 +4,22 @@ Todo lo generado queda como borrador: el docente lo revisa y lo aprueba antes de
 """
 
 import base64
-import json
 import re
+import time
 
 import anthropic
 
 from .config import Config
 from .programa import ProgramaIlegible
-from .tutor import clasificar
+from .tutor import IANoDisponible, armar_falla, clasificar, leer_json, registrar_falla
+
+# Claude Sonnet 5.5 razona antes de responder si no se le dice nada (con esfuerzo high, el suyo por defecto) y ese
+# razonamiento cuenta dentro de max_tokens: se podía comer el tope y dejar el JSON cortado o vacío. Sonnet 5.5 no
+# acepta «disabled»; «between_tools» apaga el razonamiento previo con esfuerzo high o menos, así que todo el tope queda
+# para la respuesta.
+SIN_RAZONAMIENTO_PREVIO = {"type": "between_tools"}
+# Sin razonamiento previo, si la respuesta llena los 16.000 tokens es que el programa es largo de verdad.
+MUY_LARGO = "el programa es muy largo para armarlo de una vez: probá con las unidades solas"
 
 EJERCICIO = {
     "type": "object",
@@ -69,8 +77,12 @@ async def generar(nombre: str, programa: str, cfg: Config, pdf: bytes | None = N
         except Exception as e:  # el docente igual se lleva un borrador con las unidades
             if len(programa.strip()) < 10:
                 raise ProgramaIlegible("No se pudo leer el programa. Pegá el texto.") from e
-            # El motivo real (clave inválida, sin saldo, sin conexión…), para no tener que adivinarlo.
-            motivo = str(e) if isinstance(e, ProgramaIlegible) else clasificar(e).motivo
+            if isinstance(e, ProgramaIlegible):
+                motivo = str(e)
+            else:  # el motivo real (clave inválida, sin saldo, sin conexión…), también en los logs
+                falla = clasificar(e)
+                registrar_falla(falla, "recorrido")
+                motivo = MUY_LARGO if falla.tipo == "cortada" else falla.motivo
             return _demo(programa), "demo", f"No se pudo armar con IA ({motivo}). Quedó un borrador simple con las unidades del programa."
     if len(programa.strip()) < 10:
         raise ProgramaIlegible("El PDF no tiene texto (parece un escaneo). Pegá el texto del programa.")
@@ -91,6 +103,26 @@ REGLAS = (
 )
 
 
+async def pedir_a_sonnet(cfg: Config, contenido: list[dict] | str, max_tokens: int, esquema: dict) -> dict:
+    """Pide a Claude Sonnet un JSON, sin razonamiento previo. Cualquier falla es IANoDisponible, con la demora y, si
+    llegó respuesta, cómo terminó (los mismos chequeos que el tutor)."""
+    inicio, r = time.monotonic(), None
+    try:
+        r = await anthropic.AsyncAnthropic(api_key=cfg.anthropic_api_key).messages.create(
+            model=cfg.modelo_generacion,
+            max_tokens=max_tokens,
+            thinking=SIN_RAZONAMIENTO_PREVIO,
+            messages=[{"role": "user", "content": contenido}],
+            extra_body={"output_config": {"format": {"type": "json_schema", "schema": esquema}}},
+        )
+        return leer_json(r, esquema["required"])
+    except Exception as e:
+        falla = armar_falla(e, inicio, r)
+        if falla is e:
+            raise
+        raise falla from e
+
+
 async def _con_ia(nombre: str, programa: str, cfg: Config, pdf: bytes | None) -> list[dict]:
     if pdf is not None and len(programa) < 300:
         # PDF escaneado o sin texto: Claude lo lee como documento.
@@ -105,16 +137,7 @@ async def _con_ia(nombre: str, programa: str, cfg: Config, pdf: bytes | None) ->
             f"Armá el recorrido de aprendizaje de la materia «{nombre}» a partir de este programa:\n\n"
             f"<programa>\n{programa}\n</programa>\n\n{REGLAS}"
         )
-    cliente = anthropic.AsyncAnthropic(api_key=cfg.anthropic_api_key)
-    r = await cliente.messages.create(
-        model=cfg.modelo_generacion,
-        max_tokens=16000,
-        messages=[{"role": "user", "content": contenido}],
-        extra_body={"output_config": {"format": {"type": "json_schema", "schema": ESQUEMA}}},
-    )
-    if r.stop_reason == "max_tokens":
-        raise ProgramaIlegible("el programa es muy largo para armarlo de una vez: probá con las unidades solas")
-    datos = json.loads("".join(b.text for b in r.content if b.type == "text"))
+    datos = await pedir_a_sonnet(cfg, contenido, 16000, ESQUEMA)
     for m in datos["modulos"]:
         for lec in m["lecciones"]:
             for e in lec["ejercicios"]:
@@ -232,20 +255,23 @@ ESQUEMA_ACTIVIDADES = {
     "additionalProperties": False,
 }
 
-# Hasta USD 0,10 por unidad con Claude Sonnet: material de hasta ~30.000 tokens y ~2.000 de salida.
-COSTO_ACTIVIDADES_USD = 0.10
+# Hasta USD 0,15 por unidad con Claude Sonnet: hasta 120.000 caracteres de material (~55.000 tokens, a ~2,2
+# caracteres por token) y hasta 4.000 de salida. Con una presentación de UADE, entre USD 0,02 y 0,06.
+COSTO_ACTIVIDADES_USD = 0.15
 MAX_MATERIAL_ACTIVIDADES = 120_000
 
 
-async def generar_actividades(curso: str, unidad: str, textos: list[str], cfg: Config) -> tuple[list[dict], str]:
-    """Ejercicios de práctica para una unidad, de lo más simple a lo más complejo. Devuelve (actividades, origen)."""
+async def generar_actividades(curso: str, unidad: str, textos: list[str], cfg: Config
+                              ) -> tuple[list[dict], str, IANoDisponible | None]:
+    """Ejercicios de práctica para una unidad, de lo más simple a lo más complejo. Devuelve (actividades, origen,
+    falla): si la IA no responde, igual queda un borrador sin IA y `falla` dice por qué."""
     material = "\n\n---\n\n".join(textos)[:MAX_MATERIAL_ACTIVIDADES]
     if cfg.ia_disponible:
         try:
-            return await _actividades_con_ia(curso, unidad, material, cfg), "ia"
-        except Exception:
-            pass
-    return _actividades_demo(unidad, material), "demo"
+            return await _actividades_con_ia(curso, unidad, material, cfg), "ia", None
+        except Exception as e:  # el docente igual se lleva un borrador, y sabe por qué
+            return _actividades_demo(unidad, material), "demo", clasificar(e)
+    return _actividades_demo(unidad, material), "demo", None
 
 
 async def _actividades_con_ia(curso: str, unidad: str, material: str, cfg: Config) -> list[dict]:
@@ -257,14 +283,7 @@ async def _actividades_con_ia(curso: str, unidad: str, material: str, cfg: Confi
         "última abierta («opciones» vacío, «correcta» = -1, «criterio» = qué tiene que tener una buena respuesta). "
         "Enunciados cortos, en castellano rioplatense, que pidan aplicar lo aprendido y no solo recordar."
     )
-    cliente = anthropic.AsyncAnthropic(api_key=cfg.anthropic_api_key)
-    r = await cliente.messages.create(
-        model=cfg.modelo_generacion,
-        max_tokens=4000,
-        messages=[{"role": "user", "content": pedido}],
-        extra_body={"output_config": {"format": {"type": "json_schema", "schema": ESQUEMA_ACTIVIDADES}}},
-    )
-    actividades = json.loads("".join(b.text for b in r.content if b.type == "text"))["actividades"]
+    actividades = (await pedir_a_sonnet(cfg, pedido, 4000, ESQUEMA_ACTIVIDADES))["actividades"]
     for e in actividades:
         if e["tipo"] == "abierta":
             e["correcta"] = None

@@ -698,7 +698,7 @@ def test_el_cliente_real_usa_el_timeout_del_sdk(monkeypatch):
 def test_el_aviso_del_recorrido_dice_por_que_fallo_la_ia(monkeypatch):
     import asyncio
 
-    from app import generador
+    from app import generador, tutor
     from app.config import config
 
     class SinClaveValida:
@@ -709,7 +709,69 @@ def test_el_aviso_del_recorrido_dice_por_que_fallo_la_ia(monkeypatch):
             raise error_de_api(401, "invalid x-api-key")
 
     monkeypatch.setenv("ANTHROPIC_API_KEY", "sk-ant-prueba")
+    monkeypatch.setattr(tutor, "ULTIMA_FALLA", None)  # el generador ahora deja la falla en el aviso del panel
     monkeypatch.setattr(generador.anthropic, "AsyncAnthropic", SinClaveValida)
     modulos, origen, aviso = asyncio.run(generador.generar("Datos", "Unidad 1. Datos.\nUnidad 2. Modelos.", config()))
     assert origen == "demo" and modulos
     assert "clave inválida" in aviso
+
+
+def test_sonnet_va_sin_razonamiento_previo_y_dice_por_que_fallo(cliente, monkeypatch):
+    """Sonnet 5.5 razona por defecto y eso cuenta en max_tokens: el recorrido y las actividades van con
+    «between_tools». Si igual fallan, el recorrido dice el motivo real y las actividades, en vez de tragarse el error,
+    lo dejan en la lección, en el aviso del panel y en la respuesta."""
+    import asyncio
+    import json
+    from types import SimpleNamespace
+
+    from app import generador, tutor
+    from app.config import config
+
+    pedidos, respuestas = [], []
+
+    class Falso:
+        def __init__(self, *args, **kwargs):
+            self.messages = self
+
+        async def create(self, **pedido):
+            pedidos.append(pedido)
+            texto, parada, categoria = respuestas.pop(0)
+            uso = SimpleNamespace(input_tokens=900, output_tokens=pedido["max_tokens"] if parada == "max_tokens" else 60)
+            detalles = SimpleNamespace(type="refusal", category=categoria) if categoria else None
+            return SimpleNamespace(content=[SimpleNamespace(type="text", text=texto)], usage=uso, stop_reason=parada,
+                                   stop_details=detalles)
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "clave-de-prueba")
+    monkeypatch.setattr(tutor, "ULTIMA_FALLA", None)
+    monkeypatch.setattr(generador.anthropic, "AsyncAnthropic", Falso)
+
+    # Recorrido: sin razonamiento previo, si la respuesta llena el tope es que el programa es largo de verdad.
+    respuestas.append(('{"modulos": [{"titulo": "Datos", "objetivo": "Entender', "max_tokens", None))
+    modulos, origen, aviso = asyncio.run(generador.generar("Datos", "Unidad 1. Datos.\nUnidad 2. Modelos.", config()))
+    assert origen == "demo" and modulos and "el programa es muy largo para armarlo de una vez" in aviso
+    assert tutor.ULTIMA_FALLA["donde"] == "recorrido" and tutor.ULTIMA_FALLA["motivo"] == "respuesta demasiado larga"
+
+    # Actividades con IA.
+    docente = como_docente(cliente)
+    curso = cliente.get("/api/cursos", headers=docente).json()[0]
+    modulo = cliente.get(f"/api/cursos/{curso['id']}", headers=docente).json()["modulos"][0]
+    actividades = [{"tipo": "opcion", "enunciado": "¿Qué mide la precision?", "opciones": ["a", "b", "c", "d"],
+                    "correcta": 1, "criterio": ""},
+                   {"tipo": "abierta", "enunciado": "Explicá el lift con un ejemplo.", "opciones": [], "correcta": -1,
+                    "criterio": "Define el lift y da un ejemplo."}]
+    respuestas.append((json.dumps({"actividades": actividades}), "end_turn", None))
+    r = cliente.post(f"/api/modulos/{modulo['id']}/actividades", headers=docente).json()
+    assert (r["origen_actividades"], r["motivo_actividades"]) == ("ia", None)
+
+    # Si Claude se niega, queda el borrador sin IA, pero con el motivo a la vista.
+    respuestas.append(("No puedo ayudar con eso.", "refusal", "frontier_llm"))
+    r = cliente.post(f"/api/modulos/{modulo['id']}/actividades", headers=docente).json()
+    assert (r["origen_actividades"], r["motivo_actividades"]) == ("demo", "Claude se negó a responder")
+    leccion = [lec for m in r["modulos"] if m["id"] == modulo["id"] for lec in m["lecciones"]][-1]
+    assert leccion["titulo"].startswith("Actividades:") and leccion["ejercicios"]
+    assert "La IA no respondió (Claude se negó a responder)" in leccion["contenido"]
+    assert (r["falla_ia"]["donde"], r["falla_ia"]["motivo"]) == ("actividades", "Claude se negó a responder")
+    assert tutor.ULTIMA_FALLA["curso_id"] == curso["id"]
+
+    assert [p["thinking"] for p in pedidos] == [{"type": "between_tools"}] * 3
+    assert [p["max_tokens"] for p in pedidos] == [16000, 4000, 4000]

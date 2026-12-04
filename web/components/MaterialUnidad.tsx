@@ -65,7 +65,8 @@ export function MaterialUnidad({ curso, modulo, onCambio }: { curso: Curso; modu
         texto:
           r.origen_actividades === "ia"
             ? "Listo: las actividades quedaron en borrador al final de la unidad. Revisalas y aprobalas."
-            : "Quedó un borrador sin IA con oraciones del material. Revisalo y editalo antes de aprobarlo.",
+            : (r.motivo_actividades ? `La IA no respondió (${r.motivo_actividades}). ` : "") +
+              "Quedó un borrador sin IA con oraciones del material. Revisalo y editalo antes de aprobarlo.",
       });
       onCambio();
     } catch (e) {

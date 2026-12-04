@@ -224,7 +224,11 @@ export const api = {
     pedir<MaterialInfo>(`/api/cursos/${cursoId}/materiales`, "docente", { method: "POST", body: formulario }),
   borrarMaterial: (id: string) => pedir<void>(`/api/materiales/${id}`, "docente", { method: "DELETE" }),
   crearActividades: (moduloId: string) =>
-    pedir<Curso & { origen_actividades: "ia" | "demo" }>(`/api/modulos/${moduloId}/actividades`, "docente", post()),
+    pedir<Curso & { origen_actividades: "ia" | "demo"; motivo_actividades: string | null }>(
+      `/api/modulos/${moduloId}/actividades`,
+      "docente",
+      post(),
+    ),
   dudasSemana: (cursoId: string) =>
     pedir<{ dudas: Duda[]; origen: "ia" | "demo"; preguntas: number; costo_usd: number }>(
       `/api/cursos/${cursoId}/dudas-semana`,

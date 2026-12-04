@@ -113,11 +113,11 @@ SIN_RAZONAMIENTO = {"type": "disabled"}
 
 
 class IANoDisponible(Exception):
-    """La IA está configurada pero no respondió bien. `motivo` es para mostrar; `tipo`, `codigo`, `demora` y
-    `detalle` (cómo terminó la respuesta, sin su texto), para los logs."""
+    """La IA está configurada pero no respondió bien. `motivo` es para mostrar; `tipo`, `codigo`, `demora`, `detalle`
+    (cómo terminó la respuesta, sin su texto) y `uso` (sus tokens, si llegó), para los logs y los costos."""
 
     def __init__(self, tipo: str, codigo: int | None = None):
-        self.tipo, self.codigo, self.demora, self.detalle = tipo, codigo, 0.0, ""
+        self.tipo, self.codigo, self.demora, self.detalle, self.uso = tipo, codigo, 0.0, "", None
         self.motivo = MOTIVOS[tipo]
         super().__init__(self.motivo)
 
@@ -173,6 +173,38 @@ def como_termino(r) -> str:
     return texto
 
 
+def uso_de(r, inicio: float) -> dict:
+    """La demora desde `inicio` y los tokens de una respuesta de Claude."""
+    u = getattr(r, "usage", None)
+    return {"demora": time.monotonic() - inicio, "entrada": getattr(u, "input_tokens", 0) or 0,
+            "salida": getattr(u, "output_tokens", 0) or 0,
+            "cache_escrita": getattr(u, "cache_creation_input_tokens", 0) or 0,
+            "cache_leida": getattr(u, "cache_read_input_tokens", 0) or 0}
+
+
+def leer_json(r, requeridos: list[str]) -> dict:
+    """El JSON de una respuesta de Claude. Si vino cortada, rechazada o sin texto, IANoDisponible con ese motivo; si no
+    es JSON o le faltan campos, ValueError («respuesta inválida»). Lo usan el tutor y el generador."""
+    if r.stop_reason in PARADAS:
+        raise IANoDisponible(PARADAS[r.stop_reason])
+    texto = "".join(b.text for b in r.content if b.type == "text")
+    if not texto.strip():  # por ejemplo, solo un bloque de razonamiento
+        raise IANoDisponible("vacia")
+    datos = json.loads(texto)
+    if not isinstance(datos, dict) or any(k not in datos for k in requeridos):
+        raise ValueError("faltan campos en la respuesta")
+    return datos
+
+
+def armar_falla(e: BaseException, inicio: float, r=None) -> IANoDisponible:
+    """La falla clasificada, con la demora desde `inicio` y, si llegó respuesta, cómo terminó y sus tokens."""
+    falla = clasificar(e)
+    falla.demora = time.monotonic() - inicio
+    if r is not None:
+        falla.detalle, falla.uso = como_termino(r), uso_de(r, inicio)
+    return falla
+
+
 async def pedir_json(cfg: Config, modelo: str, max_tokens: int, mensajes: list[dict], esquema: dict,
                      sistema: list[dict] | None = None) -> tuple[dict, dict]:
     """Pide a Claude una respuesta en JSON, sin razonamiento previo. Devuelve (datos, uso). Cualquier falla es
@@ -185,27 +217,13 @@ async def pedir_json(cfg: Config, modelo: str, max_tokens: int, mensajes: list[d
     r = None
     try:
         r = await asyncio.wait_for(cliente(cfg).messages.create(**pedido), TOPE_TOTAL)
-        if r.stop_reason in PARADAS:
-            raise IANoDisponible(PARADAS[r.stop_reason])
-        texto = "".join(b.text for b in r.content if b.type == "text")
-        if not texto.strip():  # por ejemplo, solo un bloque de razonamiento
-            raise IANoDisponible("vacia")
-        datos = json.loads(texto)
-        if not isinstance(datos, dict) or any(k not in datos for k in esquema["required"]):
-            raise ValueError("faltan campos en la respuesta")
+        datos = leer_json(r, esquema["required"])
     except Exception as e:
-        falla = clasificar(e)
-        falla.demora = time.monotonic() - inicio
-        if r is not None:
-            falla.detalle = como_termino(r)
+        falla = armar_falla(e, inicio, r)
         if falla is e:
             raise
         raise falla from e
-    u = r.usage
-    uso = {"demora": time.monotonic() - inicio, "entrada": u.input_tokens or 0, "salida": u.output_tokens or 0,
-           "cache_escrita": getattr(u, "cache_creation_input_tokens", 0) or 0,
-           "cache_leida": getattr(u, "cache_read_input_tokens", 0) or 0}
-    return datos, uso
+    return datos, uso_de(r, inicio)
 
 
 ULTIMA_FALLA: dict | None = None

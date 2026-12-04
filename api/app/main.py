@@ -401,22 +401,26 @@ async def crear_actividades(modulo_id: str) -> dict:
         textos = [x.texto for x in c.materiales if x.modulo_id == m.id]
         if not textos:  # sin material subido, usa las lecciones de la unidad
             textos = [lec.contenido for lec in m.lecciones]
-        curso_nombre, unidad = c.nombre, m.titulo
-    actividades, origen = await generar_actividades(curso_nombre, unidad, textos, config())
+        curso_id, curso_nombre, unidad = c.id, c.nombre, m.titulo
+    actividades, origen, falla = await generar_actividades(curso_nombre, unidad, textos, config())
+    if falla:  # queda el borrador sin IA, pero el docente sabe por qué (en la lección, en el panel y en los logs)
+        registrar_falla(falla, "actividades", curso_id)
     with sesion() as s:
         m = s.get(Modulo, modulo_id)
         leccion = Leccion(orden=len(m.lecciones) + 1, titulo=f"Actividades: {unidad}"[:200], minutos=15, aprobada=False,
                           contenido=("Actividades de práctica de la unidad. Se abren de a una: cuando aprobás una, "
                                      "se desbloquea la siguiente." if origen == "ia" else
-                                     "**Borrador sin IA.** Actividades armadas con oraciones del material: revisalas "
-                                     "y editalas antes de aprobarlas."))
+                                     "**Borrador sin IA.** " + (f"La IA no respondió ({falla.motivo}). " if falla else "")
+                                     + "Actividades armadas con oraciones del material: revisalas y editalas antes de "
+                                     "aprobarlas."))
         for k, e in enumerate(actividades, start=1):
             leccion.ejercicios.append(Ejercicio(orden=k, tipo=e["tipo"], enunciado=e["enunciado"],
                                                 opciones=e.get("opciones", []), correcta=e.get("correcta"),
                                                 criterio=e.get("criterio", "")))
         m.lecciones.append(leccion)
         s.commit()
-        return {**curso_dict(m.curso), "origen_actividades": origen}
+        return {**curso_dict(m.curso), "origen_actividades": origen,
+                "motivo_actividades": falla.motivo if falla else None}
 
 
 @app.post("/api/cursos/{curso_id}/dudas-semana", dependencies=docente)
