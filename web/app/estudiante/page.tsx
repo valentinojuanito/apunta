@@ -17,16 +17,19 @@ function BloqueEjercicio({
   const [respuesta, setRespuesta] = useState<string>("");
   const [resultado, setResultado] = useState<Entrega | undefined>(previa);
   const [enviando, setEnviando] = useState(false);
+  const [falla, setFalla] = useState<string | null>(null);
 
   async function enviar() {
     if (!respuesta) return;
     setEnviando(true);
+    setFalla(null);
     try {
       const r = await api.responder(ejercicio.id, respuesta);
       setResultado({ ...r, respuesta });
       onEntrega();
     } catch (e) {
-      setResultado({ respuesta, puntaje: 0, devolucion: e instanceof Error ? e.message : "No se pudo enviar." });
+      // No es un puntaje: la respuesta no se guardó y sigue escrita para volver a mandarla.
+      setFalla(e instanceof Error ? e.message : "No se pudo enviar. Probá de nuevo.");
     } finally {
       setEnviando(false);
     }
@@ -75,9 +78,14 @@ function BloqueEjercicio({
         >
           {enviando ? "Corrigiendo…" : resultado ? "Responder de nuevo" : "Responder"}
         </button>
-        {resultado && (
+        {resultado && !falla && (
           <p className={`text-sm ${resultado.puntaje >= 60 ? "text-marca" : "text-amber-700"}`}>
             <strong>{resultado.puntaje} / 100.</strong> {resultado.devolucion}
+          </p>
+        )}
+        {falla && (
+          <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            {falla}
           </p>
         )}
       </div>
@@ -99,6 +107,7 @@ function Tutor({
   const [pensando, setPensando] = useState(false);
   const [restantes, setRestantes] = useState(restantesAlEntrar);
   const [tope, setTope] = useState<string | null>(null);
+  const [falla, setFalla] = useState<string | null>(null);
   const fin = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -110,6 +119,7 @@ function Tutor({
     const pregunta = texto.trim();
     if (!pregunta) return;
     setTexto("");
+    setFalla(null);
     setPensando(true);
     try {
       const r = await api.preguntar(pregunta);
@@ -119,8 +129,10 @@ function Tutor({
       if (err instanceof ErrorApi && err.estado === 429) {
         setTope(err.message);
         setRestantes(0);
+      } else if (err instanceof ErrorApi && err.estado === 503) {
+        setFalla(err.message); // la IA no respondió: la pregunta no se guardó ni cuenta para el tope
       } else {
-        setTope("No se pudo enviar la pregunta. Probá de nuevo.");
+        setFalla("No se pudo enviar la pregunta. Probá de nuevo.");
       }
       setTexto(pregunta);
     } finally {
@@ -174,6 +186,11 @@ function Tutor({
         ))}
         {pensando && <p className="text-sm text-stone-500">Pensando…</p>}
         {tope && <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">{tope}</p>}
+        {falla && (
+          <p role="alert" className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">
+            {falla}
+          </p>
+        )}
         <div ref={fin} />
       </div>
       <p className="px-4 pt-2 text-xs text-stone-500">

@@ -37,12 +37,17 @@ from .seguridad import (
     solo_docente,
 )
 from .semilla import crear_curso
-from .tutor import material, responder, texto_completo
+from .tutor import IANoDisponible, falla_de_hoy, registrar_falla, responder
 
 MAX_PDF = 10 * 1024 * 1024
 MAX_ARCHIVO = 25 * 1024 * 1024
 APROBADO = 60  # puntaje para aprobar un ejercicio y desbloquear el siguiente
 ZONA = ZoneInfo("America/Argentina/Buenos_Aires")
+HISTORIAL_HORAS = 3  # el tutor solo tiene en cuenta las preguntas recientes del estudiante
+
+TUTOR_NO_DISPONIBLE = "El tutor no está disponible en este momento. Probá de nuevo en unos minutos."
+CORRECCION_NO_DISPONIBLE = ("No pudimos corregir tu respuesta en este momento y no se guardó. "
+                            "Probá de nuevo en unos minutos.")
 
 
 @asynccontextmanager
@@ -129,8 +134,17 @@ def curso_dict(c: Curso, vista: str = "docente") -> dict:
     if docente_:
         datos.update({"codigo": c.codigo, "desbloqueo_progresivo": c.desbloqueo_progresivo,
                       "limite_diario": c.limite_diario, "costo_actividades_usd": COSTO_ACTIVIDADES_USD,
-                      "materiales_generales": [material_dict(x) for x in c.materiales if x.modulo_id is None]})
+                      "materiales_generales": [material_dict(x) for x in c.materiales if x.modulo_id is None],
+                      "falla_ia": falla_ia()})
     return datos
+
+
+def falla_ia() -> dict | None:
+    """La última falla de la IA de hoy, para el aviso del panel docente. Vive en memoria: se borra al reiniciar."""
+    f = falla_de_hoy(ZONA)
+    if f is None:
+        return None
+    return {"hora": f["cuando"].astimezone(ZONA).strftime("%H:%M"), "motivo": f["motivo"], "donde": f["donde"]}
 
 
 def material_dict(m: Material) -> dict:
@@ -416,7 +430,11 @@ async def dudas_semana(curso_id: str) -> dict:
         preguntas = [{"texto": p.texto, "en_tema": p.en_tema, "lecciones": [f["titulo"] for f in p.fuentes]}
                      for p in filas if _a_utc(p.fecha) >= hace_una_semana]
         nombre = c.nombre
-    dudas, origen = await dudas_de_la_semana(nombre, preguntas, config())
+    try:
+        dudas, origen = await dudas_de_la_semana(nombre, preguntas, config())
+    except IANoDisponible as e:
+        registrar_falla(e, "resumen semanal", curso_id)
+        raise HTTPException(503, f"No se pudo armar el resumen: {e.motivo}. Probá de nuevo en unos minutos.") from e
     return {"dudas": dudas, "origen": origen, "preguntas": len(preguntas), "costo_usd": COSTO_RESUMEN_USD}
 
 
@@ -550,7 +568,12 @@ async def responder_ejercicio(ejercicio_id: str, r: Respuesta, yo: dict = Depend
     if tipo == "opcion":
         puntaje, devolucion = corregir_opcion(correcta, r.respuesta)
     else:
-        puntaje, devolucion = await corregir_abierta(enunciado, criterio, r.respuesta, config())
+        try:
+            puntaje, devolucion, _ = await corregir_abierta(enunciado, criterio, r.respuesta, config())
+        except IANoDisponible as falla:
+            # Sin corrección no hay entrega: no se guarda un puntaje inventado.
+            registrar_falla(falla, "corrección", yo["curso_id"])
+            raise HTTPException(503, CORRECCION_NO_DISPONIBLE) from falla
     with sesion() as s:
         s.add(Entrega(alumno_id=yo["alumno_id"], ejercicio_id=ejercicio_id, respuesta=r.respuesta, puntaje=puntaje,
                       devolucion=devolucion))
@@ -566,19 +589,34 @@ async def tutor(p: PreguntaTutor, yo: dict = Depends(solo_alumno)) -> dict:
         if hechas >= c.limite_diario:
             raise HTTPException(429, f"Llegaste a las {c.limite_diario} preguntas de hoy. Mañana podés seguir: "
                                      "mientras tanto, repasá las lecciones o anotá la duda para la clase.")
-        lecciones = [{"id": lec.id, "titulo": lec.titulo, "contenido": lec.contenido}
-                     for m in c.modulos for lec in m.lecciones if lec.aprobada]
-        materiales = [{"nombre": x.nombre, "texto": x.texto} for x in c.materiales]
+        # Contexto del tutor, siempre en el mismo orden para que la caché sirva entre preguntas: lecciones aprobadas
+        # por unidad, enunciados de sus ejercicios (sin respuestas ni criterios) y material por unidad.
+        lecciones, ejercicios = [], []
+        for m in c.modulos:
+            for lec in m.lecciones:
+                if lec.aprobada:
+                    lecciones.append({"id": lec.id, "titulo": lec.titulo, "contenido": lec.contenido,
+                                      "unidad": m.titulo})
+                    ejercicios += [{"leccion": lec.titulo, "enunciado": e.enunciado} for e in lec.ejercicios]
+        orden = {m.id: m.orden for m in c.modulos}
+        materiales = [{"nombre": x.nombre, "texto": x.texto} for x in
+                      sorted(c.materiales, key=lambda x: (orden.get(x.modulo_id, len(orden)), _a_utc(x.creado), x.id))]
+        desde = datetime.now(timezone.utc) - timedelta(hours=HISTORIAL_HORAS)
         anteriores = s.scalars(select(Pregunta).where(Pregunta.alumno_id == yo["alumno_id"])
                                .order_by(Pregunta.fecha.desc()).limit(3)).all()
         historial = [{"pregunta": q.texto, "respuesta": q.respuesta, "fuentes": [f["titulo"] for f in q.fuentes]}
-                     for q in reversed(anteriores)]
+                     for q in reversed(anteriores) if _a_utc(q.fecha) >= desde]
         nombre, limite = c.nombre, c.limite_diario
-    resultado = await responder(p.pregunta, nombre, material(lecciones, materiales), config(), historial,
-                                texto_completo(lecciones, materiales))
+    try:
+        resultado = await responder(p.pregunta, nombre, config(), lecciones, materiales, ejercicios, historial)
+    except IANoDisponible as e:
+        # La pregunta no se guarda ni cuenta para el tope: el estudiante la puede volver a mandar.
+        registrar_falla(e, "tutor", yo["curso_id"])
+        raise HTTPException(503, TUTOR_NO_DISPONIBLE) from e
     with sesion() as s:
         preg = Pregunta(alumno_id=yo["alumno_id"], curso_id=yo["curso_id"], texto=p.pregunta,
                         respuesta=resultado["respuesta"], fuentes=resultado["fuentes"], en_tema=resultado["en_tema"])
         s.add(preg)
         s.commit()
-        return {**pregunta_dict(preg), "modo": resultado.get("modo", "pista"), "restantes": max(0, limite - hechas - 1)}
+        return {**pregunta_dict(preg), "modo": resultado.get("modo", "pista"), "ejercicio": resultado["ejercicio"],
+                "restantes": max(0, limite - hechas - 1)}

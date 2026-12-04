@@ -1,11 +1,12 @@
-"""Corrección de ejercicios: los de opción múltiple, al instante; los abiertos, con IA según el criterio del docente."""
+"""Corrección de ejercicios: los de opción múltiple, al instante; los abiertos, con IA según el criterio del docente.
 
-import json
-
-import anthropic
+Sin clave, los abiertos se corrigen en modo demo (por palabras clave, y se avisa). Con clave, si la IA falla no se
+corrige por palabras: se lanza IANoDisponible y la entrega no se guarda.
+"""
 
 from .config import Config
 from .texto import terminos
+from .tutor import pedir_json
 
 ESQUEMA = {
     "type": "object",
@@ -25,32 +26,27 @@ def corregir_opcion(correcta: int | None, respuesta: str) -> tuple[int, str]:
     return 0, "No es esa. Releé la lección y probá de nuevo."
 
 
-async def corregir_abierta(enunciado: str, criterio: str, respuesta: str, cfg: Config) -> tuple[int, str]:
+async def corregir_abierta(enunciado: str, criterio: str, respuesta: str,
+                           cfg: Config) -> tuple[int, str, dict | None]:
+    """(puntaje, devolución, uso). El uso (tokens y demora) es None en modo demo.
+    Si hay clave y la IA falla, lanza IANoDisponible."""
     if cfg.ia_disponible:
-        try:
-            return await _con_ia(enunciado, criterio, respuesta, cfg)
-        except Exception:
-            pass
-    return _demo(criterio, respuesta)
+        return await _con_ia(enunciado, criterio, respuesta, cfg)
+    puntaje, devolucion = _demo(criterio, respuesta)
+    return puntaje, devolucion, None
 
 
-async def _con_ia(enunciado: str, criterio: str, respuesta: str, cfg: Config) -> tuple[int, str]:
-    cliente = anthropic.AsyncAnthropic(api_key=cfg.anthropic_api_key)
-    r = await cliente.messages.create(
-        model=cfg.modelo_tutor,
-        max_tokens=500,
-        messages=[{
-            "role": "user",
-            "content": (
-                f"Consigna: {enunciado}\nCriterio del docente: {criterio}\n\nRespuesta del estudiante:\n{respuesta}\n\n"
-                "Poné un puntaje de 0 a 100 según el criterio y una devolución breve (2 o 3 oraciones) en "
-                "castellano rioplatense: qué está bien y qué le falta. No des la respuesta completa."
-            ),
-        }],
-        extra_body={"output_config": {"format": {"type": "json_schema", "schema": ESQUEMA}}},
-    )
-    datos = json.loads("".join(b.text for b in r.content if b.type == "text"))
-    return max(0, min(100, int(datos["puntaje"]))), datos["devolucion"]
+async def _con_ia(enunciado: str, criterio: str, respuesta: str, cfg: Config) -> tuple[int, str, dict]:
+    mensajes = [{
+        "role": "user",
+        "content": (
+            f"Consigna: {enunciado}\nCriterio del docente: {criterio}\n\nRespuesta del estudiante:\n{respuesta}\n\n"
+            "Poné un puntaje de 0 a 100 según el criterio y una devolución breve (2 o 3 oraciones) en "
+            "castellano rioplatense: qué está bien y qué le falta. No des la respuesta completa."
+        ),
+    }]
+    datos, uso = await pedir_json(cfg, cfg.modelo_tutor, 500, mensajes, ESQUEMA)
+    return max(0, min(100, int(datos["puntaje"]))), str(datos["devolucion"]), uso
 
 
 def _demo(criterio: str, respuesta: str) -> tuple[int, str]:

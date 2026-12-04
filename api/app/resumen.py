@@ -1,11 +1,12 @@
-"""Resumen pre-clase: las 3 dudas más frecuentes de la semana, para que el docente sepa qué reforzar."""
+"""Resumen pre-clase: las 3 dudas más frecuentes de la semana, para que el docente sepa qué reforzar.
 
-import json
+Sin clave, agrupa por lección (modo demo). Con clave, si la IA falla lanza IANoDisponible y la API avisa al docente.
+"""
+
 from collections import Counter
 
-import anthropic
-
 from .config import Config
+from .tutor import pedir_json
 
 ESQUEMA = {
     "type": "object",
@@ -35,10 +36,7 @@ async def dudas_de_la_semana(curso: str, preguntas: list[dict], cfg: Config) -> 
     if not preguntas:
         return [], "demo"
     if cfg.ia_disponible:
-        try:
-            return await _con_ia(curso, preguntas, cfg), "ia"
-        except Exception:
-            pass
+        return await _con_ia(curso, preguntas, cfg), "ia"
     return _demo(preguntas), "demo"
 
 
@@ -51,14 +49,8 @@ async def _con_ia(curso: str, preguntas: list[dict], cfg: Config) -> list[dict]:
         "clase), «ejemplos» (2 preguntas textuales) y «preguntas» (cuántas preguntas entran en ese tema). "
         "En castellano rioplatense. No incluyas alias ni datos de los estudiantes."
     )
-    cliente = anthropic.AsyncAnthropic(api_key=cfg.anthropic_api_key)
-    r = await cliente.messages.create(
-        model=cfg.modelo_tutor,
-        max_tokens=1500,
-        messages=[{"role": "user", "content": pedido}],
-        extra_body={"output_config": {"format": {"type": "json_schema", "schema": ESQUEMA}}},
-    )
-    return json.loads("".join(b.text for b in r.content if b.type == "text"))["dudas"][:3]
+    datos, _ = await pedir_json(cfg, cfg.modelo_tutor, 1500, [{"role": "user", "content": pedido}], ESQUEMA)
+    return datos["dudas"][:3]
 
 
 def _demo(preguntas: list[dict]) -> list[dict]:

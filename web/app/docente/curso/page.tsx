@@ -315,6 +315,18 @@ function CursoDocente() {
         </p>
       )}
 
+      {curso.falla_ia && (
+        <p role="status" className="rounded-xl border border-amber-200 bg-amber-50 px-5 py-4 text-sm text-amber-900">
+          <strong>
+            Hoy a las {curso.falla_ia.hora} la IA no respondió ({curso.falla_ia.donde}): {curso.falla_ia.motivo}.
+          </strong>{" "}
+          Los estudiantes vieron un aviso para volver a intentar y no se guardó ninguna respuesta inventada.
+          {["clave inválida", "sin saldo", "límite de uso"].includes(curso.falla_ia.motivo)
+            ? " Revisá la cuenta de Claude en platform.claude.com."
+            : " Suele ser pasajero."}
+        </p>
+      )}
+
       {curso.codigo && <CodigoDelCurso codigo={curso.codigo} />}
 
       {pestana === "configuracion" ? (

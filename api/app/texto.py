@@ -31,17 +31,40 @@ def terminos(texto: str) -> list[str]:
     return [_raiz(p) for p in normalizar(texto).split() if p not in PALABRAS_VACIAS and len(p) > 2]
 
 
-def fragmentar(texto: str, maximo: int = 700) -> list[str]:
-    """Corta una lección en fragmentos por párrafos, sin pasar de `maximo` caracteres."""
-    fragmentos, actual = [], ""
-    for parrafo in re.split(r"\n\s*\n", texto):
-        if len(actual) + len(parrafo) > maximo and actual:
-            fragmentos.append(actual.strip())
-            actual = ""
-        actual += parrafo + "\n\n"
-    if actual.strip():
-        fragmentos.append(actual.strip())
-    return fragmentos
+FIN_DE_ORACION = re.compile(r"(?<=[.!?;:…])\s+")
+
+
+def _juntar(trozos: list[str], maximo: int, union: str) -> list[str]:
+    """Agrupa trozos seguidos mientras entren en `maximo` caracteres."""
+    partes, actual = [], ""
+    for t in trozos:
+        if actual and len(actual) + len(union) + len(t) > maximo:
+            partes.append(actual)
+            actual = t
+        else:
+            actual = f"{actual}{union}{t}" if actual else t
+    if actual:
+        partes.append(actual)
+    return partes
+
+
+def _dividir(bloque: str, maximo: int) -> list[str]:
+    """Un bloque más largo que `maximo` se corta por renglones; un renglón largo, por oraciones; y una oración
+    larguísima, por palabras."""
+    if len(bloque) <= maximo:
+        return [bloque]
+    for corte, union in ((re.compile(r"\n"), "\n"), (FIN_DE_ORACION, " "), (re.compile(r"\s+"), " ")):
+        trozos = [t.rstrip() for t in corte.split(bloque) if t.strip()]
+        if len(trozos) > 1:
+            return _juntar([p for t in trozos for p in _dividir(t, maximo)], maximo, union)
+    return [bloque[i:i + maximo] for i in range(0, len(bloque), maximo)]
+
+
+def fragmentar(texto: str, maximo: int = 1200) -> list[str]:
+    """Corta un texto en fragmentos de hasta `maximo` caracteres, respetando los párrafos. El texto de un PDF suele
+    venir sin renglones en blanco: ese bloque se corta por renglones y, si hace falta, por oraciones."""
+    parrafos = [p.strip() for p in re.split(r"\n\s*\n", texto) if p.strip()]
+    return _juntar([parte for p in parrafos for parte in _dividir(p, maximo)], maximo, "\n\n")
 
 
 class Buscador:

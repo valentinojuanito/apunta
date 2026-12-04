@@ -1,27 +1,55 @@
-"""Tutor con IA que responde solo con el material que aprobó el docente, y dice de qué lección sale cada respuesta.
+"""Tutor con IA que responde solo con el contenido que aprobó el docente, y dice de qué lección sale cada respuesta.
 
-Es socrático: primero da una pista y repregunta para que el estudiante razone. Si el estudiante se traba o pide la
-explicación, explica claro y cita la lección. Usa Claude Haiku con caché de prompt: el material del curso va en el
-prompt de sistema marcado con cache_control, así cada pregunta paga ese material a una décima parte del precio.
+Es socrático: con la teoría, primero da una pista y repregunta; si el estudiante se traba o pide la explicación,
+explica completo y cita la lección. Con los ejercicios de Apuntá, los trabajos prácticos y las evaluaciones nunca da
+el resultado final: guía el razonamiento.
+
+Contexto: las lecciones aprobadas (en orden de unidad), los enunciados de los ejercicios (sin respuestas ni criterios)
+y el material del docente van en un bloque fijo con caché de 1 hora. Si el curso pasa de MAX_CONTEXTO, el material
+sale del bloque fijo y se suman los fragmentos más parecidos a la pregunta, sin caché. Usa Claude Haiku.
+
+Sin clave, modo demo: búsqueda por palabras y respuestas armadas con el material. Con clave, si la IA falla no se
+inventa nada: se lanza IANoDisponible con el motivo, y la API avisa.
+Acá también está el cliente compartido de Claude que usan el tutor, la corrección y el resumen semanal.
 """
 
+import asyncio
 import json
+import logging
 import re
+import time
+from datetime import datetime, timezone
 
 import anthropic
+import httpx
 
 from .config import Config
 from .texto import Buscador, fragmentar, terminos
 
+log = logging.getLogger("apunta.ia")
+
+# Solo pedidos explícitos de hacer el trabajo; «dame un ejercicio para practicar» lo responde el modelo.
 PEDIDO_DE_TAREA = re.compile(
-    r"\b(haceme|hac[eé]|resolveme|resolv[eé]|pasame|dame)\b.*\b(tp|trabajo|parcial|examen|ejercicio|tarea)", re.I)
+    r"\b(haceme|hac[eé](me|lo)?|resolveme|resolv[eé](me|lo)?|complet[aá]me|termin[aá]me)\b.{0,40}?"
+    r"\b(tp|trabajo pr[aá]ctico|parcial|examen|evaluaci[oó]n|tarea)\b"
+    r"|\b(pas[aá]me|dame|mand[aá]me)\b.{0,20}?\blas respuestas\b",
+    re.IGNORECASE)
 PIDE_EXPLICACION = re.compile(
     r"no (lo )?entiendo|no entend|expli(c|q)|no me sale|me trab|no s[eé] c[oó]mo|no lo veo|sigo sin|dame la respuesta",
-    re.I)
+    re.IGNORECASE)
 
-# Hasta este tamaño, todo el material va en el prompt (y se cachea); si es más grande, van los fragmentos relevantes.
-MAX_MATERIAL_COMPLETO = 150_000
+# Hasta este tamaño va todo el curso en el bloque con caché: unos 80.000 a 95.000 tokens, debajo de los 100.000 a
+# partir de los cuales Claude Haiku 5.5 cobra 5 veces más. Si no entra, el material va en fragmentos sin caché.
+MAX_CONTEXTO = 300_000
+FRAGMENTOS_SIN_CACHE = 6
 TURNOS_DE_HISTORIAL = 3
+CACHE_1_HORA = {"type": "ephemeral", "ttl": "1h"}
+
+# 25 s por intento y 1 reintento, con un tope de 30 s en total. Render deja que una respuesta tarde hasta 100 minutos y
+# uvicorn no corta pedidos, así que manda este tope.
+TIMEOUT_INTENTO = 25.0
+REINTENTOS = 1
+TOPE_TOTAL = 30.0
 
 ESQUEMA = {
     "type": "object",
@@ -29,9 +57,10 @@ ESQUEMA = {
         "respuesta": {"type": "string"},
         "en_tema": {"type": "boolean"},
         "modo": {"type": "string", "enum": ["pista", "explicacion"]},
+        "ejercicio": {"type": "boolean"},
         "lecciones": {"type": "array", "items": {"type": "string"}},
     },
-    "required": ["respuesta", "en_tema", "modo", "lecciones"],
+    "required": ["respuesta", "en_tema", "modo", "ejercicio", "lecciones"],
     "additionalProperties": False,
 }
 
@@ -40,20 +69,137 @@ TAREA = "No puedo hacer el trabajo por vos, pero te ayudo a entender los temas. 
 
 INSTRUCCIONES = (
     "Sos el tutor de la materia «{curso}». Respondés en castellano rioplatense, con voseo, claro y breve (hasta 120 "
-    "palabras). Usás SOLO el material aprobado por el docente que está más abajo. Si la respuesta no está ahí, "
-    "en_tema es false: decí que no está en el material y que lo consulte con su docente.\n"
-    "Tu estilo es socrático. Por defecto no das la respuesta completa: das una pista concreta basada en el material y "
-    "hacés una pregunta para que el estudiante razone el paso siguiente (modo «pista»).\n"
-    "Si en la conversación ya le diste una pista sobre lo mismo y sigue trabado, o si te pide la explicación "
-    "(«no entiendo», «explicámelo», «no me sale»), explicá claro y completo, con un ejemplo si ayuda, y nombrá la "
-    "lección de donde sale (modo «explicacion»).\n"
-    "No resolvés trabajos prácticos, parciales ni evaluaciones: ayudás a entender los temas.\n"
+    "palabras). Usás SOLO el contenido del curso que está más abajo: las lecciones aprobadas por el docente y su "
+    "material. Si la respuesta no está ahí, en_tema es false: decí que no está en el material y que lo consulte con "
+    "su docente. No completes con lo que sepas por fuera del material.\n\n"
+    "Teoría (los conceptos de las lecciones y del material). Por defecto das una pista concreta basada en el "
+    "contenido y hacés una pregunta para que el estudiante razone el paso siguiente (modo «pista»). Si en la "
+    "conversación ya le diste una pista sobre lo mismo y sigue trabado, o si pide la explicación («no entiendo», "
+    "«explicámelo», «no me sale»), explicá completo, con un ejemplo, y nombrá la lección de donde sale (modo "
+    "«explicacion»).\n\n"
+    "Ejercicios y evaluaciones. Los ejercicios de Apuntá (los de <ejercicios>: preguntas de repaso y actividades), "
+    "los trabajos prácticos, los parciales y las evaluaciones los resuelve el estudiante. Si la pregunta es sobre uno "
+    "de ellos o pega su consigna, ejercicio es true y NUNCA das el resultado final, aunque insista: ni la opción "
+    "correcta, ni el número, ni la respuesta desarrollada, ni confirmás si la opción que eligió es la correcta. Sí "
+    "podés nombrar el concepto y la lección, explicar el método con otros datos (un ejemplo con números distintos) y "
+    "revisar su razonamiento paso a paso, marcando dónde revisar. Si pide un ejercicio para practicar, proponé uno "
+    "nuevo, distinto de los de <ejercicios>.\n\n"
     "En «lecciones» ponés los títulos exactos de las lecciones o materiales que usaste."
 )
 
 
+# ---------- Cliente compartido y fallas ----------
+
+MOTIVOS = {
+    "clave": "clave inválida",
+    "saldo": "sin saldo",
+    "limite": "límite de uso",
+    "saturado": "Claude saturado",
+    "timeout": "sin respuesta en 30 s",
+    "respuesta": "respuesta inválida",
+    "conexion": "sin conexión con Claude",
+    "api": "error de la API de Claude",
+}
+
+
+class IANoDisponible(Exception):
+    """La IA está configurada pero no respondió bien. `motivo` es para mostrar; `tipo`, `codigo` y `demora`, para
+    los logs."""
+
+    def __init__(self, tipo: str, codigo: int | None = None):
+        self.tipo, self.codigo, self.demora = tipo, codigo, 0.0
+        self.motivo = MOTIVOS[tipo]
+        super().__init__(self.motivo)
+
+
+def clasificar(e: BaseException) -> IANoDisponible:
+    if isinstance(e, IANoDisponible):
+        return e
+    if isinstance(e, (TimeoutError, asyncio.TimeoutError, anthropic.APITimeoutError)):
+        return IANoDisponible("timeout")
+    if isinstance(e, anthropic.APIConnectionError):
+        return IANoDisponible("conexion")
+    if isinstance(e, anthropic.APIStatusError):
+        codigo, texto = e.status_code, str(e).lower()
+        if codigo in (401, 403):
+            return IANoDisponible("clave", codigo)
+        if codigo == 429:
+            return IANoDisponible("limite", codigo)
+        if "credit balance" in texto or "billing" in texto:
+            return IANoDisponible("saldo", codigo)
+        if codigo == 529 or codigo >= 500:
+            return IANoDisponible("saturado", codigo)
+        return IANoDisponible("api", codigo)
+    if isinstance(e, (ValueError, KeyError, TypeError)):  # incluye el JSON roto
+        return IANoDisponible("respuesta")
+    return IANoDisponible("api")
+
+
+_compartido: tuple[object, str, anthropic.AsyncAnthropic] | None = None
+
+
+def cliente(cfg: Config) -> anthropic.AsyncAnthropic:
+    """Un solo cliente para toda la API, que reusa las conexiones. Se rehace si cambia la clave o el event loop."""
+    global _compartido
+    loop = asyncio.get_running_loop()
+    if _compartido is None or _compartido[0] is not loop or _compartido[1] != cfg.anthropic_api_key:
+        nuevo = anthropic.AsyncAnthropic(api_key=cfg.anthropic_api_key, max_retries=REINTENTOS,
+                                         timeout=httpx.Timeout(TIMEOUT_INTENTO, connect=5.0))
+        _compartido = (loop, cfg.anthropic_api_key, nuevo)
+    return _compartido[2]
+
+
+async def pedir_json(cfg: Config, modelo: str, max_tokens: int, mensajes: list[dict], esquema: dict,
+                     sistema: list[dict] | None = None) -> tuple[dict, dict]:
+    """Pide a Claude una respuesta en JSON. Devuelve (datos, uso). Cualquier falla es IANoDisponible."""
+    inicio = time.monotonic()
+    pedido = {"model": modelo, "max_tokens": max_tokens, "messages": mensajes,
+              "extra_body": {"output_config": {"format": {"type": "json_schema", "schema": esquema}}}}
+    if sistema:
+        pedido["system"] = sistema
+    try:
+        r = await asyncio.wait_for(cliente(cfg).messages.create(**pedido), TOPE_TOTAL)
+        datos = json.loads("".join(b.text for b in r.content if b.type == "text"))
+        if not isinstance(datos, dict) or any(k not in datos for k in esquema["required"]):
+            raise ValueError("faltan campos en la respuesta")
+    except Exception as e:
+        falla = clasificar(e)
+        falla.demora = time.monotonic() - inicio
+        raise falla from e
+    u = r.usage
+    uso = {"demora": time.monotonic() - inicio, "entrada": u.input_tokens or 0, "salida": u.output_tokens or 0,
+           "cache_escrita": getattr(u, "cache_creation_input_tokens", 0) or 0,
+           "cache_leida": getattr(u, "cache_read_input_tokens", 0) or 0}
+    return datos, uso
+
+
+ULTIMA_FALLA: dict | None = None
+
+
+def registrar_falla(falla: IANoDisponible, donde: str, curso_id: str | None = None) -> None:
+    """Deja la falla en los logs (tipo, código, demora y curso; nunca el texto del estudiante) y en memoria, para el
+    aviso del panel docente. La memoria se limpia al reiniciar la API."""
+    global ULTIMA_FALLA
+    ULTIMA_FALLA = {"cuando": datetime.now(timezone.utc), "motivo": falla.motivo, "donde": donde, "curso_id": curso_id}
+    log.warning("Falla de IA en %s: %s (tipo=%s, código=%s, demora=%.1f s, curso=%s)",
+                donde, falla.motivo, falla.tipo, falla.codigo or "-", falla.demora, curso_id or "-")
+
+
+def falla_de_hoy(zona) -> dict | None:
+    """La última falla de la IA, si fue hoy (en la zona horaria del curso)."""
+    if ULTIMA_FALLA and ULTIMA_FALLA["cuando"].astimezone(zona).date() == datetime.now(zona).date():
+        return ULTIMA_FALLA
+    return None
+
+
+# ---------- Contexto ----------
+
+def _attr(valor: str) -> str:
+    return str(valor).replace('"', "'")
+
+
 def material(lecciones: list[dict], materiales: list[dict] | None = None) -> list[dict]:
-    """Fragmentos del material aprobado para buscar: [{"texto", "leccion_id", "titulo"}].
+    """Fragmentos para buscar por palabras: [{"texto", "leccion_id", "titulo"}].
     Los materiales que sube el docente no son lecciones: llevan leccion_id vacío."""
     docs = []
     for lec in lecciones:
@@ -65,32 +211,39 @@ def material(lecciones: list[dict], materiales: list[dict] | None = None) -> lis
     return docs
 
 
-def texto_completo(lecciones: list[dict], materiales: list[dict] | None = None) -> str:
-    partes = [f"<leccion titulo=\"{lec['titulo']}\">\n{lec['contenido']}\n</leccion>" for lec in lecciones]
-    partes += [f"<material titulo=\"Material: {m['nombre']}\">\n{m['texto']}\n</material>" for m in materiales or []]
+def bloque_fijo(lecciones: list[dict], ejercicios: list[dict]) -> str:
+    """Lecciones aprobadas en orden de unidad y enunciados de sus ejercicios. Nunca respuestas ni criterios."""
+    partes = [f'<leccion titulo="{_attr(lec["titulo"])}" unidad="{_attr(lec.get("unidad", ""))}">\n'
+              f'{lec["contenido"]}\n</leccion>' for lec in lecciones]
+    if ejercicios:
+        lista = "\n".join(f'<ejercicio leccion="{_attr(e["leccion"])}">{e["enunciado"]}</ejercicio>'
+                          for e in ejercicios)
+        partes.append(f"<ejercicios>\n{lista}\n</ejercicios>")
     return "\n\n".join(partes)
 
 
-async def responder(pregunta: str, curso: str, docs: list[dict], cfg: Config,
-                    historial: list[dict] | None = None, completo: str | None = None) -> dict:
-    """historial: preguntas anteriores del estudiante, de la más vieja a la más nueva
-    ({"pregunta", "respuesta", "fuentes": [títulos]}). completo: todo el material, para el prompt con caché."""
-    historial = historial or []
-    if PEDIDO_DE_TAREA.search(pregunta):
-        return {"respuesta": TAREA, "en_tema": False, "fuentes": [], "modo": "pista"}
-    # «No me sale» no tiene palabras del tema: se busca junto con la pregunta anterior.
-    consulta = pregunta
-    if historial and (PIDE_EXPLICACION.search(pregunta) or len(terminos(pregunta)) < 2):
-        consulta = f"{historial[-1]['pregunta']} {pregunta}"
-    hallados = Buscador(docs).buscar(consulta, cuantos=4)
-    if not hallados:
-        return {"respuesta": FUERA_DE_TEMA, "en_tema": False, "fuentes": [], "modo": "pista"}
-    if cfg.ia_disponible:
-        try:
-            return await _con_ia(pregunta, curso, [d for _, d in hallados], cfg, historial, completo, docs)
-        except Exception:
-            pass  # si falla la IA, responde el modo demo
-    return _demo(pregunta, hallados, historial)
+def bloque_material(materiales: list[dict]) -> str:
+    return "\n\n".join(f'<material titulo="Material: {_attr(m["nombre"])}">\n{m["texto"]}\n</material>'
+                       for m in materiales)
+
+
+def contexto(lecciones: list[dict], ejercicios: list[dict], materiales: list[dict], consulta: str) -> tuple[str, str]:
+    """(con caché, sin caché). Si todo entra en MAX_CONTEXTO, va entero en el bloque con caché. Si no, en ese bloque
+    quedan las lecciones y los ejercicios, y del material van los fragmentos más parecidos a la consulta."""
+    fijo = bloque_fijo(lecciones, ejercicios)
+    if not materiales:
+        return fijo, ""
+    completo = f"{fijo}\n\n{bloque_material(materiales)}"
+    if len(completo) <= MAX_CONTEXTO:
+        return completo, ""
+    hallados = Buscador(material([], materiales)).buscar(consulta, cuantos=FRAGMENTOS_SIN_CACHE)
+    variable = "\n\n".join(f'<material titulo="{_attr(d["titulo"])}">\n{d["texto"]}\n</material>' for _, d in hallados)
+    return fijo, variable
+
+
+def _catalogo(lecciones: list[dict], materiales: list[dict]) -> list[dict]:
+    return ([{"titulo": lec["titulo"], "leccion_id": lec["id"]} for lec in lecciones]
+            + [{"titulo": f"Material: {m['nombre']}", "leccion_id": ""} for m in materiales])
 
 
 def _fuentes(docs: list[dict], titulos: list[str] | None = None) -> list[dict]:
@@ -101,37 +254,55 @@ def _fuentes(docs: list[dict], titulos: list[str] | None = None) -> list[dict]:
     return list(vistas.values())
 
 
-async def _con_ia(pregunta: str, curso: str, relevantes: list[dict], cfg: Config, historial: list[dict],
-                  completo: str | None, todos: list[dict]) -> dict:
-    if completo and len(completo) <= MAX_MATERIAL_COMPLETO:
-        material_prompt = completo
-    else:
-        material_prompt = "\n\n".join(f"<leccion titulo=\"{d['titulo']}\">\n{d['texto']}\n</leccion>" for d in relevantes)
+# ---------- Respuesta ----------
+
+async def responder(pregunta: str, curso: str, cfg: Config, lecciones: list[dict], materiales: list[dict] | None = None,
+                    ejercicios: list[dict] | None = None, historial: list[dict] | None = None) -> dict:
+    """lecciones: las aprobadas, en orden de unidad ({"id", "titulo", "contenido", "unidad"}).
+    materiales: {"nombre", "texto"}. ejercicios: enunciados de las lecciones aprobadas, sin respuestas ni criterios
+    ({"leccion", "enunciado"}). historial: preguntas recientes, de la más vieja a la más nueva
+    ({"pregunta", "respuesta", "fuentes": [títulos]}).
+    Devuelve {"respuesta", "en_tema", "modo", "ejercicio", "fuentes"} y, si respondió la IA, "uso".
+    Si hay clave y la IA falla, lanza IANoDisponible."""
+    materiales, ejercicios, historial = materiales or [], ejercicios or [], historial or []
+    if PEDIDO_DE_TAREA.search(pregunta):
+        return {"respuesta": TAREA, "en_tema": False, "fuentes": [], "modo": "pista", "ejercicio": True}
+    # «No me sale» no tiene palabras del tema: se busca junto con la pregunta anterior.
+    consulta = pregunta
+    if historial and (PIDE_EXPLICACION.search(pregunta) or len(terminos(pregunta)) < 2):
+        consulta = f"{historial[-1]['pregunta']} {pregunta}"
+    if cfg.ia_disponible:
+        return await _con_ia(pregunta, consulta, curso, cfg, lecciones, materiales, ejercicios, historial)
+    # Modo demo: sin la IA, lo que no aparece en el material se corta acá.
+    hallados = Buscador(material(lecciones, materiales)).buscar(consulta, cuantos=4)
+    if not hallados:
+        return {"respuesta": FUERA_DE_TEMA, "en_tema": False, "fuentes": [], "modo": "pista", "ejercicio": False}
+    return _demo(pregunta, hallados, historial)
+
+
+async def _con_ia(pregunta: str, consulta: str, curso: str, cfg: Config, lecciones: list[dict],
+                  materiales: list[dict], ejercicios: list[dict], historial: list[dict]) -> dict:
+    fijo, variable = contexto(lecciones, ejercicios, materiales, consulta)
     sistema = [
         {"type": "text", "text": INSTRUCCIONES.format(curso=curso)},
-        # El material es igual para todas las preguntas del curso: se cachea y se lee a una décima parte del precio.
-        {"type": "text", "text": f"Material aprobado por el docente:\n\n{material_prompt}",
-         "cache_control": {"type": "ephemeral"}},
+        # Igual para todas las preguntas del curso: se escribe una vez y se lee a una décima parte del precio.
+        {"type": "text", "text": f"Contenido del curso:\n\n{fijo}", "cache_control": CACHE_1_HORA},
     ]
+    if variable:
+        sistema.append({"type": "text", "text": f"Fragmentos del material de clase relacionados:\n\n{variable}"})
     mensajes = []
     for h in historial[-TURNOS_DE_HISTORIAL:]:
         mensajes += [{"role": "user", "content": h["pregunta"]}, {"role": "assistant", "content": h["respuesta"]}]
     mensajes.append({"role": "user", "content": pregunta})
-    cliente = anthropic.AsyncAnthropic(api_key=cfg.anthropic_api_key)
-    r = await cliente.messages.create(
-        model=cfg.modelo_tutor,
-        max_tokens=800,
-        system=sistema,
-        messages=mensajes,
-        extra_body={"output_config": {"format": {"type": "json_schema", "schema": ESQUEMA}}},
-    )
-    datos = json.loads("".join(b.text for b in r.content if b.type == "text"))
-    en_tema = bool(datos.get("en_tema"))
+    datos, uso = await pedir_json(cfg, cfg.modelo_tutor, 800, mensajes, ESQUEMA, sistema)
+    en_tema = bool(datos["en_tema"])
     return {
-        "respuesta": datos.get("respuesta", "").strip() or FUERA_DE_TEMA,
+        "respuesta": str(datos["respuesta"]).strip() or FUERA_DE_TEMA,
         "en_tema": en_tema,
-        "modo": datos.get("modo", "pista"),
-        "fuentes": _fuentes(todos, datos.get("lecciones") or []) if en_tema else [],
+        "modo": datos["modo"] if datos["modo"] in ("pista", "explicacion") else "pista",
+        "ejercicio": bool(datos["ejercicio"]),
+        "fuentes": _fuentes(_catalogo(lecciones, materiales), datos["lecciones"]) if en_tema else [],
+        "uso": uso,
     }
 
 
@@ -147,7 +318,7 @@ def _primera_oracion(texto: str) -> str:
 def _demo(pregunta: str, hallados: list[tuple[float, dict]], historial: list[dict]) -> dict:
     puntaje, mejor = hallados[0]
     if puntaje < 1.0:
-        return {"respuesta": FUERA_DE_TEMA, "en_tema": False, "fuentes": [], "modo": "pista"}
+        return {"respuesta": FUERA_DE_TEMA, "en_tema": False, "fuentes": [], "modo": "pista", "ejercicio": False}
     # Se traba si pide la explicación o si ya recibió una pista sobre la misma lección en las últimas preguntas.
     insiste = any(mejor["titulo"] in h.get("fuentes", []) for h in historial[-2:])
     if not (PIDE_EXPLICACION.search(pregunta) or insiste):
@@ -157,7 +328,8 @@ def _demo(pregunta: str, hallados: list[tuple[float, dict]], historial: list[dic
             "¿Cómo la aplicarías a tu pregunta? Si te trabás, escribime «no me sale» y te lo explico paso a paso.\n\n"
             "_Tutor en modo demo. Con la clave de Claude, las pistas y las explicaciones las escribe la IA._"
         )
-        return {"respuesta": respuesta, "en_tema": True, "fuentes": _fuentes([mejor]), "modo": "pista"}
+        return {"respuesta": respuesta, "en_tema": True, "fuentes": _fuentes([mejor]), "modo": "pista",
+                "ejercicio": False}
     # Explicación: dentro del fragmento, el párrafo que más comparte palabras con la pregunta.
     claves = set(terminos(pregunta)) | set(terminos(" ".join(h["pregunta"] for h in historial[-1:])))
     parrafos = [p for p in re.split(r"\n\s*\n", mejor["texto"]) if p.strip()]
@@ -171,4 +343,5 @@ def _demo(pregunta: str, hallados: list[tuple[float, dict]], historial: list[dic
         "_Tutor en modo demo: muestra el fragmento más relevante del material aprobado. Con la clave de Claude, "
         "explica con sus palabras._"
     )
-    return {"respuesta": respuesta, "en_tema": True, "fuentes": _fuentes([mejor]), "modo": "explicacion"}
+    return {"respuesta": respuesta, "en_tema": True, "fuentes": _fuentes([mejor]), "modo": "explicacion",
+            "ejercicio": False}

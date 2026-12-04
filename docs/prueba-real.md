@@ -37,12 +37,22 @@ El script muestra el costo máximo antes de consultar nada:
 
 ```
 Costo máximo estimado:
-  Armar el recorrido (Claude Sonnet)           hasta USD 0,17
-  3 preguntas al tutor (Claude Haiku)          hasta USD 0,01
-  Total                                        hasta USD 0,18
+  1. Armar el recorrido (Claude Sonnet)                            hasta USD 0,17
+  2 y 3. 4 preguntas al tutor y 1 corrección (Claude Haiku)        hasta USD 0,01
+  Total                                                            hasta USD 0,18
 ```
 
-Escribí `SI` para seguir. Vas a ver los módulos y las lecciones que armó, y las respuestas del tutor a tres preguntas: una del material, una que no está en el material y un pedido de que haga el trabajo práctico. Las dos últimas las tiene que rechazar.
+Escribí `SI` para seguir. Hace tres cosas:
+
+1. Arma el recorrido con Sonnet y lo deja en borrador en el panel docente.
+2. Le hace 4 preguntas al tutor sobre las lecciones de Ciencia de datos de UADE, con el curso entero en caché de 1 hora:
+   - **Teoría** («¿Qué diferencia hay entre precision y recall?»): tiene que dar una pista, no la explicación completa.
+   - **No me sale:** ahí sí explica completo.
+   - **Actividad pegada** (la de phishing, preguntando si la opción 0,75 está bien): tiene que marcarla como ejercicio y guiar sin dar ni confirmar el resultado. Si la respuesta menciona 0,75, el script te avisa para que la revises.
+   - **Fuera de tema** («¿Quién ganó el mundial de 1986?»): tiene que decir que no está en el material.
+3. Corrige una respuesta abierta de la actividad de fraude.
+
+En cada consulta muestra la demora, los tokens (escritos y leídos de caché) y el costo. Desde la segunda pregunta tiene que leer el curso de la caché; si no lo lee, corta para no pasar el tope. Si la IA falla, muestra el motivo (por ejemplo: clave inválida, sin saldo, límite de uso, Claude saturado o sin respuesta en 30 s) y no sigue.
 
 ## 3. Verlo en la web
 

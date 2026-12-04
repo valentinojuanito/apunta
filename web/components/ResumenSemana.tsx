@@ -7,13 +7,16 @@ import { api, type Duda } from "@/lib/api";
 export function ResumenSemana({ cursoId }: { cursoId: string }) {
   const [estado, setEstado] = useState<"inicio" | "cargando" | "listo" | "error">("inicio");
   const [datos, setDatos] = useState<{ dudas: Duda[]; origen: "ia" | "demo"; preguntas: number } | null>(null);
+  const [falla, setFalla] = useState("No se pudo armar el resumen. Probá de nuevo.");
 
   async function resumir() {
     setEstado("cargando");
     try {
       setDatos(await api.dudasSemana(cursoId));
       setEstado("listo");
-    } catch {
+    } catch (e) {
+      // Si la IA no respondió, la API dice el motivo (sin saldo, clave inválida…).
+      setFalla(e instanceof Error ? e.message : "No se pudo armar el resumen. Probá de nuevo.");
       setEstado("error");
     }
   }
@@ -33,7 +36,7 @@ export function ResumenSemana({ cursoId }: { cursoId: string }) {
           {estado === "cargando" ? "Resumiendo…" : datos ? "Actualizar" : "Resumir las dudas de la semana"}
         </button>
       </div>
-      {estado === "error" && <p className="mt-3 text-sm text-red-700">No se pudo armar el resumen. Probá de nuevo.</p>}
+      {estado === "error" && <p className="mt-3 text-sm text-red-700">{falla}</p>}
       {datos && datos.dudas.length === 0 && (
         <p className="mt-3 text-sm text-stone-600">Esta semana nadie le preguntó al tutor todavía.</p>
       )}

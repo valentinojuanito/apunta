@@ -27,7 +27,8 @@ def texto_de_pdf(datos: bytes, maximo: int = MAX_CARACTERES, paginas: int = MAX_
         textos = [(p.extract_text() or "") for p in lector.pages[:paginas]]
     except (PdfReadError, ValueError, KeyError, TypeError) as e:
         raise ProgramaIlegible("No se pudo abrir el PDF. Probá exportarlo de nuevo o pegá el texto.") from e
-    return limpiar("\n".join(_sin_encabezados(textos)), maximo)
+    # Cada página (en una presentación, cada diapositiva) queda como un bloque separado por un renglón en blanco.
+    return limpiar("\n\n".join(_sin_encabezados(textos)), maximo)
 
 
 def _sin_encabezados(paginas: list[str]) -> list[str]:

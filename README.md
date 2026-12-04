@@ -11,7 +11,7 @@ Qué se puede mostrar:
 - **Tutor socrático, con límites:** primero da una pista y repregunta; si el estudiante se traba o pide la explicación, explica claro y cita la lección. Solo usa el material aprobado y no hace trabajos prácticos. Corre con Claude Haiku y caché de prompt: el material del curso se paga a una décima parte en cada pregunta. Tope configurable por curso de preguntas por día (30 de entrada), con un aviso amable.
 - **Tablero docente:** avance de cada estudiante, lecciones más consultadas, preguntas fuera del material y un botón que resume con IA las 3 dudas más frecuentes de la semana, para preparar la clase.
 
-Sin clave de Claude funciona en **modo demo**: el tutor muestra el fragmento más relevante del material y la corrección de respuestas abiertas es por palabras clave. Con la clave, responde y corrige con IA, y arma recorridos completos desde cualquier programa.
+Sin clave de Claude funciona en **modo demo**: el tutor muestra el fragmento más relevante del material y la corrección de respuestas abiertas es por palabras clave. Con la clave, responde y corrige con IA, y arma recorridos completos desde cualquier programa. Si la IA falla (clave, saldo, límite, saturación o 30 s sin respuesta), no se inventa nada: el estudiante ve un aviso para reintentar, la pregunta o la entrega no se guardan y el docente ve el motivo en su panel.
 
 ## Cómo correrlo
 

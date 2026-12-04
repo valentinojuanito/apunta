@@ -42,16 +42,26 @@ def como_alumno(cliente, alias="Lucía", pin="4321", codigo="DEMO26") -> dict:
 
 def pdf_con_texto(lineas: list[str]) -> bytes:
     """Un PDF mínimo con una línea de texto por renglón, para probar la carga del programa."""
+    return pdf_con_paginas([lineas])
+
+
+def pdf_con_paginas(paginas: list[list[str]]) -> bytes:
+    """Un PDF mínimo de varias páginas, con una línea de texto por renglón."""
     escapar = lambda s: s.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")  # noqa: E731
-    contenido = "BT /F1 11 Tf 50 780 Td 14 TL " + " ".join(f"({escapar(x)}) Tj T*" for x in lineas) + " ET"
     objetos = [
         "<< /Type /Catalog /Pages 2 0 R >>",
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 4 0 R >> >> "
-        "/Contents 5 0 R >>",
+        "",  # la lista de páginas, cuando se sepa cuáles son
         "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
-        f"<< /Length {len(contenido.encode('latin-1'))} >>\nstream\n{contenido}\nendstream",
     ]
+    hijos = []
+    for lineas in paginas:
+        contenido = "BT /F1 11 Tf 50 780 Td 14 TL " + " ".join(f"({escapar(x)}) Tj T*" for x in lineas) + " ET"
+        numero = len(objetos) + 1
+        objetos.append("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R >> >> "
+                       f"/Contents {numero + 1} 0 R >>")
+        objetos.append(f"<< /Length {len(contenido.encode('latin-1'))} >>\nstream\n{contenido}\nendstream")
+        hijos.append(f"{numero} 0 R")
+    objetos[1] = f"<< /Type /Pages /Kids [{' '.join(hijos)}] /Count {len(hijos)} >>"
     salida = b"%PDF-1.4\n"
     posiciones = []
     for i, obj in enumerate(objetos, start=1):
@@ -375,3 +385,233 @@ def test_recorrido_de_ciencia_de_datos(cliente):
     assert detalle["lecciones_total"] == sum(len(m["lecciones"]) for m in modulos)
     vista = cliente.get("/api/alumno/curso", headers=como_alumno(cliente, alias="Caro", codigo=codigo)).json()
     assert not [lec for m in vista["modulos"] for lec in m["lecciones"]]
+
+
+# ---------- Tutor con IA, sin gastar saldo: un cliente falso reemplaza a Claude ----------
+
+class ClaudeFalso:
+    """Guarda cada pedido y devuelve una respuesta fija (o texto crudo), o falla, o tarda. No gasta nada."""
+
+    def __init__(self, respuesta: dict | None = None, error: BaseException | None = None, demora: float = 0,
+                 texto: str | None = None):
+        self.respuesta, self.error, self.demora, self.texto, self.pedidos = respuesta, error, demora, texto, []
+        self.messages = self
+
+    async def create(self, **pedido):
+        import asyncio
+        import json
+        from types import SimpleNamespace
+
+        self.pedidos.append(pedido)
+        if self.demora:
+            await asyncio.sleep(self.demora)
+        if self.error:
+            raise self.error
+        texto = self.texto if self.texto is not None else json.dumps(self.respuesta)
+        uso = SimpleNamespace(input_tokens=60, output_tokens=90, cache_creation_input_tokens=12_000,
+                              cache_read_input_tokens=0)
+        return SimpleNamespace(content=[SimpleNamespace(type="text", text=texto)], usage=uso, stop_reason="end_turn")
+
+
+def error_de_api(codigo: int, mensaje: str):
+    import anthropic
+    import httpx
+
+    respuesta = httpx.Response(codigo, request=httpx.Request("POST", "https://api.anthropic.com/v1/messages"))
+    clase = {400: anthropic.BadRequestError, 401: anthropic.AuthenticationError,
+             429: anthropic.RateLimitError}.get(codigo, anthropic.APIStatusError)
+    return clase(mensaje, response=respuesta, body={"type": "error", "error": {"message": mensaje}})
+
+
+@pytest.fixture()
+def con_ia(cliente, monkeypatch):
+    """La API con clave de Claude, pero con un cliente falso: devuelve una función para elegir qué contesta."""
+    from app import tutor
+
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "clave-de-prueba")
+    monkeypatch.setattr(tutor, "ULTIMA_FALLA", None)
+
+    def usar(falso: ClaudeFalso) -> ClaudeFalso:
+        monkeypatch.setattr(tutor, "cliente", lambda cfg: falso)
+        return falso
+
+    return usar
+
+
+def test_fragmentar_pdf_largo():
+    pdf = "\n".join(f"Diapositiva {i}: un renglón de la clase, sin renglones en blanco." for i in range(500))
+    partes = fragmentar(pdf)
+    assert len(partes) > 10 and max(len(p) for p in partes) <= 1200
+    assert all(any(r in p for p in partes) for r in pdf.splitlines()), "un renglón que entra no se parte"
+    oraciones = " ".join(f"Esta es la oración {i} de un párrafo sin cortes." for i in range(150))
+    assert len(fragmentar(oraciones)) > 1 and max(len(p) for p in fragmentar(oraciones)) <= 1200
+    assert [len(p) for p in fragmentar("x" * 2500)] == [1200, 1200, 100]
+
+
+def test_pdf_con_una_diapositiva_por_bloque():
+    from app.programa import texto_de_pdf
+
+    texto = texto_de_pdf(pdf_con_paginas([["Clase 9", "Matriz de confusion"], ["Clase 9", "Precision y recall"]]))
+    bloques = texto.split("\n\n")
+    assert len(bloques) == 2 and "Matriz" in bloques[0] and "recall" in bloques[1]
+
+
+def test_contexto_del_tutor_sin_respuestas_ni_criterios():
+    from pathlib import Path
+
+    from app.recorrido import leer
+    from app.tutor import FRAGMENTOS_SIN_CACHE, MAX_CONTEXTO, contexto
+
+    recorrido = leer(Path(__file__).resolve().parents[1] / "cursos" / "ciencia-de-datos-uade.json")
+    lecciones, ejercicios, criterios = [], [], []
+    for m in recorrido["modulos"]:
+        for i, lec in enumerate(m["lecciones"]):
+            lecciones.append({"id": f"{m['titulo']}-{i}", "titulo": lec["titulo"], "contenido": lec["contenido"],
+                              "unidad": m["titulo"]})
+            ejercicios += [{"leccion": lec["titulo"], "enunciado": e["enunciado"]} for e in lec["ejercicios"]]
+            criterios += [e["criterio"] for e in lec["ejercicios"] if e["criterio"]]
+    fijo, variable = contexto(lecciones, ejercicios, [], "¿qué es el lift?")
+    assert variable == "" and len(fijo) <= MAX_CONTEXTO, "el curso entero va en el bloque con caché"
+    assert "<ejercicios>" in fijo and all(e["enunciado"] in fijo for e in ejercicios)
+    assert not any(c in fijo for c in criterios), "los criterios de corrección nunca van al tutor"
+    assert fijo.index("Del dato a la decisión") < fijo.index("Redes neuronales"), "en orden de unidad"
+
+    # Si el material no entra, las lecciones y los ejercicios siguen en caché y del material van 6 fragmentos.
+    enorme = [{"nombre": f"Clase {i}.pdf",
+               "texto": "\n".join(f"Diapositiva {j}: soporte, confianza y lift ({i}-{j})" for j in range(1500))}
+              for i in range(8)]
+    fijo2, variable2 = contexto(lecciones, ejercicios, enorme, "¿qué es el lift?")
+    assert fijo2 == fijo and variable2.count("<material") == FRAGMENTOS_SIN_CACHE
+
+
+def test_tutor_con_ia_usa_cache_y_la_regla_de_ejercicios(cliente, con_ia):
+    from datetime import datetime, timedelta, timezone
+
+    from app import db
+    from app.db import Pregunta
+
+    alumno = como_alumno(cliente, alias="Nico")
+    curso = cliente.get("/api/alumno/curso", headers=alumno).json()
+    primera = curso["modulos"][0]["lecciones"][0]
+    falso = con_ia(ClaudeFalso({"respuesta": "**Pista:** fijate qué pasa con los valores extremos. ¿Qué notás?",
+                                "en_tema": True, "modo": "pista", "ejercicio": False,
+                                "lecciones": [primera["titulo"]]}))
+    r = cliente.post("/api/alumno/tutor", headers=alumno, json={"pregunta": "¿Cuándo conviene usar la mediana?"})
+    assert r.status_code == 200, r.text
+    datos = r.json()
+    assert datos["en_tema"] and datos["ejercicio"] is False
+    assert datos["fuentes"] == [{"leccion_id": primera["id"], "titulo": primera["titulo"]}]
+
+    pedido = falso.pedidos[0]
+    instrucciones, bloque = pedido["system"][0]["text"], pedido["system"][1]
+    assert pedido["model"] == "claude-haiku-5-5" and bloque["cache_control"] == {"type": "ephemeral", "ttl": "1h"}
+    assert "NUNCA das el resultado final" in instrucciones and "ni confirmás si la opción" in instrucciones
+    docente = cliente.get(f"/api/cursos/{curso['id']}", headers=como_docente(cliente)).json()
+    for m in docente["modulos"]:
+        for lec in m["lecciones"]:
+            for e in lec["ejercicios"]:
+                assert e["enunciado"] in bloque["text"]
+                assert not e["criterio"] or e["criterio"] not in bloque["text"]
+    assert len(pedido["system"]) == 2, "el curso de ejemplo entra entero: no hay fragmentos sin caché"
+
+    # Historial: solo las preguntas de las últimas 3 horas.
+    alumno_id = cliente.get("/api/alumno", headers=alumno).json()["id"]
+    with db.sesion() as s:
+        s.add(Pregunta(alumno_id=alumno_id, curso_id=curso["id"], texto="Pregunta de esta mañana", respuesta="R",
+                       fuentes=[], en_tema=True, fecha=datetime.now(timezone.utc) - timedelta(hours=5)))
+        s.commit()
+    cliente.post("/api/alumno/tutor", headers=alumno, json={"pregunta": "No me sale, explicamelo"})
+    textos = [m["content"] for m in falso.pedidos[1]["messages"]]
+    assert "¿Cuándo conviene usar la mediana?" in textos and "Pregunta de esta mañana" not in textos
+
+    # Pedir un ejercicio para practicar llega al modelo; «haceme el TP» no.
+    cliente.post("/api/alumno/tutor", headers=alumno, json={"pregunta": "Dame un ejercicio para practicar la mediana"})
+    assert len(falso.pedidos) == 3
+    r = cliente.post("/api/alumno/tutor", headers=alumno, json={"pregunta": "Haceme el TP de regresión"}).json()
+    assert len(falso.pedidos) == 3 and r["ejercicio"] is True and "No puedo hacer el trabajo" in r["respuesta"]
+
+
+def test_tutor_que_falla_avisa_y_no_cuenta(cliente, con_ia):
+    con_ia(ClaudeFalso(error=error_de_api(400, "Your credit balance is too low to access the Anthropic API.")))
+    alumno = como_alumno(cliente, alias="Juli")
+    antes = cliente.get("/api/alumno", headers=alumno).json()
+    r = cliente.post("/api/alumno/tutor", headers=alumno, json={"pregunta": "¿Qué es la mediana?"})
+    assert r.status_code == 503
+    assert r.json()["detail"] == "El tutor no está disponible en este momento. Probá de nuevo en unos minutos."
+    despues = cliente.get("/api/alumno", headers=alumno).json()
+    assert despues["preguntas_hoy"] == antes["preguntas_hoy"] and despues["preguntas"] == antes["preguntas"]
+    falla = cliente.get(f"/api/cursos/{antes['curso_id']}", headers=como_docente(cliente)).json()["falla_ia"]
+    assert falla["motivo"] == "sin saldo" and falla["donde"] == "tutor" and len(falla["hora"]) == 5
+
+    con_ia(ClaudeFalso(texto='{"respuesta": "cortada'))  # JSON roto, por ejemplo si se corta la salida
+    assert cliente.post("/api/alumno/tutor", headers=alumno, json={"pregunta": "¿Y la media?"}).status_code == 503
+    falla = cliente.get(f"/api/cursos/{antes['curso_id']}", headers=como_docente(cliente)).json()["falla_ia"]
+    assert falla["motivo"] == "respuesta inválida"
+
+
+def test_tutor_sin_respuesta_en_30_segundos(cliente, con_ia, monkeypatch):
+    from app import tutor
+
+    monkeypatch.setattr(tutor, "TOPE_TOTAL", 0.05)  # el tope real es 30 s; acá se achica para no esperar
+    con_ia(ClaudeFalso({"respuesta": "tarde", "en_tema": True, "modo": "pista", "ejercicio": False,
+                        "lecciones": []}, demora=1))
+    alumno = como_alumno(cliente, alias="Pau")
+    r = cliente.post("/api/alumno/tutor", headers=alumno, json={"pregunta": "¿Qué es la mediana?"})
+    assert r.status_code == 503 and tutor.ULTIMA_FALLA["motivo"] == "sin respuesta en 30 s"
+    assert cliente.get("/api/alumno", headers=alumno).json()["preguntas_hoy"] == 0
+
+
+def test_motivos_de_falla():
+    import json
+
+    import anthropic
+    import httpx
+
+    from app.tutor import clasificar
+
+    casos = [
+        (error_de_api(401, "invalid x-api-key"), "clave inválida"),
+        (error_de_api(400, "Your credit balance is too low to access the Anthropic API."), "sin saldo"),
+        (error_de_api(429, "rate_limit_error"), "límite de uso"),
+        (error_de_api(529, "overloaded_error"), "Claude saturado"),
+        (TimeoutError(), "sin respuesta en 30 s"),
+        (anthropic.APITimeoutError(request=httpx.Request("POST", "https://api.anthropic.com")), "sin respuesta en 30 s"),
+        (json.JSONDecodeError("roto", "{", 1), "respuesta inválida"),
+    ]
+    assert [clasificar(e).motivo for e, _ in casos] == [m for _, m in casos]
+
+
+def test_filtro_de_tareas():
+    from app.tutor import PEDIDO_DE_TAREA
+
+    frenan = ["Haceme el TP", "hacé el tp por mí", "resolveme el parcial de la semana pasada",
+              "completame el trabajo práctico 2", "pasame las respuestas del examen"]
+    pasan = ["Dame un ejercicio para practicar entropía", "pasame un ejemplo de ejercicio de lift",
+             "no entiendo, dame la respuesta", "¿me hacés un resumen del parcial?"]
+    assert all(PEDIDO_DE_TAREA.search(t) for t in frenan)
+    assert not any(PEDIDO_DE_TAREA.search(t) for t in pasan)
+
+
+def test_correccion_que_falla_no_guarda_la_entrega(cliente, con_ia):
+    con_ia(ClaudeFalso(error=error_de_api(529, "overloaded_error")))
+    alumno = como_alumno(cliente, alias="Rocío")
+    curso = cliente.get("/api/alumno/curso", headers=alumno).json()
+    docente = como_docente(cliente)
+    cliente.patch(f"/api/cursos/{curso['id']}", headers=docente, json={"desbloqueo_progresivo": False})
+    abierta = next(e for m in cliente.get(f"/api/cursos/{curso['id']}", headers=docente).json()["modulos"]
+                   for lec in m["lecciones"] for e in lec["ejercicios"] if e["tipo"] == "abierta")
+    r = cliente.post(f"/api/alumno/ejercicios/{abierta['id']}/responder", headers=alumno,
+                     json={"respuesta": "Usaría la mediana porque la media se mueve con los valores extremos."})
+    assert r.status_code == 503 and "no se guardó" in r.json()["detail"]
+    assert abierta["id"] not in cliente.get("/api/alumno", headers=alumno).json()["entregas"]
+    falla = cliente.get(f"/api/cursos/{curso['id']}", headers=docente).json()["falla_ia"]
+    assert falla["motivo"] == "Claude saturado" and falla["donde"] == "corrección"
+
+
+def test_resumen_que_falla_avisa_el_motivo(cliente, con_ia):
+    alumno = como_alumno(cliente, alias="Lu")
+    cliente.post("/api/alumno/tutor", headers=alumno, json={"pregunta": "Haceme el TP"})  # no llama a la IA
+    curso_id = cliente.get("/api/alumno", headers=alumno).json()["curso_id"]
+    con_ia(ClaudeFalso(error=error_de_api(401, "invalid x-api-key")))
+    r = cliente.post(f"/api/cursos/{curso_id}/dudas-semana", headers=como_docente(cliente))
+    assert r.status_code == 503 and "clave inválida" in r.json()["detail"]

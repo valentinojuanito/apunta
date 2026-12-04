@@ -64,6 +64,8 @@ export type Curso = {
   limite_diario?: number;
   costo_actividades_usd?: number;
   materiales_generales?: MaterialInfo[];
+  // Última falla de la IA de hoy (tutor, corrección o resumen). Vive en memoria de la API.
+  falla_ia?: { hora: string; motivo: string; donde: string } | null;
 };
 
 export type Duda = { tema: string; que_preguntan: string; como_reforzar: string; ejemplos: string[]; preguntas: number };
@@ -80,6 +82,8 @@ export type PreguntaTutor = {
   en_tema: boolean;
   fecha: string;
   modo?: "pista" | "explicacion";
+  // Si la pregunta era sobre un ejercicio o una evaluación: ahí el tutor guía y no da el resultado.
+  ejercicio?: boolean;
   restantes?: number;
 };
 
